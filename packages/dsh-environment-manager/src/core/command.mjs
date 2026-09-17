@@ -32,6 +32,15 @@ export function resolveSpawnCommand(command, platform = process.platform, comspe
   }
 }
 
+export function detachedSpawnOptions(platform = process.platform) {
+  return {
+    // DETACHED_PROCESS creates a new console on Windows. Keeping the child in
+    // the manager's process group and hiding its window matches native DSH.
+    detached: platform !== 'win32',
+    windowsHide: true,
+  }
+}
+
 export async function runCommand(command, options = {}) {
   const { cwd, env, logFile, onLine, signal } = options
   if (signal?.aborted) throw new Error(`操作已${signal.reason === 'paused' ? '暂停' : '取消'}`)
@@ -77,9 +86,8 @@ export async function spawnDetached(command, options = {}) {
   const child = spawn(executable.file, executable.args ?? [], {
     cwd,
     env: { ...process.env, ...env },
-    detached: true,
+    ...detachedSpawnOptions(),
     shell: false,
-    windowsHide: true,
     windowsVerbatimArguments: executable.windowsVerbatimArguments,
     stdio: ['ignore', handle.fd, handle.fd],
   })

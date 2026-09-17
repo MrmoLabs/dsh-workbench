@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { resolveSpawnCommand } from '../src/core/command.mjs'
+import { detachedSpawnOptions, resolveSpawnCommand } from '../src/core/command.mjs'
 
 test('Windows command wrappers use cmd.exe with quoted arguments', () => {
   const resolved = resolveSpawnCommand({
@@ -27,4 +27,9 @@ test('Windows command wrappers reject line-breaking arguments', () => {
     () => resolveSpawnCommand({ file: 'tool.cmd', args: ['safe\r\nunsafe'] }, 'win32'),
     /换行或 NUL/,
   )
+})
+
+test('background launch does not create a detached Windows console', () => {
+  assert.deepEqual(detachedSpawnOptions('win32'), { detached: false, windowsHide: true })
+  assert.deepEqual(detachedSpawnOptions('linux'), { detached: true, windowsHide: true })
 })
