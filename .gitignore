@@ -1,0 +1,11 @@
+.reference/
+.runtime/
+.pnpm-store/
+.work/
+.project-git/
+node_modules/
+lib/
+packages/*/lib/
+coverage/
+*.log
+workspace/

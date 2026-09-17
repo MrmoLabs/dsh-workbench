@@ -1,0 +1,19 @@
+{
+  "name": "dsh-threadmap-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.7.0",
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "scripts": {
+    "manager": "node packages/dsh-environment-manager/src/cli.mjs",
+    "manager:test": "node --test packages/dsh-environment-manager/tests/*.test.mjs",
+    "portable:copy": "node scripts/create-portable-copy.mjs",
+    "compat:check": "node scripts/check-dsh-compatibility.mjs",
+    "typecheck": "node scripts\\generate-typert.mjs && .reference\\deepseek-harness\\node_modules\\.bin\\tsc.cmd -b tsconfig.host.json tsconfig.client.json --pretty false",
+    "test": ".reference\\deepseek-harness\\node_modules\\.bin\\vitest.cmd run packages/dsh-threadmap/tests",
+    "build": "npm run typecheck && npm --prefix packages/dsh-threadmap run bundle",
+    "check": "npm run manager:test && npm test && npm run typecheck && npm run compat:check && npm --prefix packages/dsh-threadmap run bundle"
+  }
+}

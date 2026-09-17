@@ -1,0 +1,660 @@
+const state = { data: null, logEnvironment: null, logKind: 'runtime', pendingRemoval: null, pendingCatalogDelete: null, pendingEnvironmentDelete: null, sourceVersion: null, sourcePath: '', poll: null }
+const $ = selector => document.querySelector(selector)
+const $$ = selector => [...document.querySelectorAll(selector)]
+
+function applyTheme(theme, { persist = true } = {}) {
+  const next = theme === 'dark' ? 'dark' : 'light'
+  document.documentElement.dataset.theme = next
+  const button = $('#theme-toggle')
+  button.textContent = next === 'dark' ? '切换亮色' : '切换深色'
+  button.setAttribute('aria-pressed', String(next === 'dark'))
+  if (persist) localStorage.setItem('dsh-manager-theme', next)
+}
+
+const defaultRecipes = {
+  prepare: { file: 'corepack.cmd', args: ['pnpm', 'install', '--frozen-lockfile'] },
+  start: { file: 'node', args: ['--import', 'tsx/esm', 'apps/cli/src/bin.ts', '--profile', '{profile}', '--port', '{port}', '--no-open'] },
+  pluginAdd: { file: 'node', args: ['--import', 'tsx/esm', 'apps/cli/src/bin.ts', 'plugin', '--profile', '{profile}', 'add', '--store-dir', '{storeDir}', '-w', '--save-exact', '{pluginSpec}'] },
+  pluginRemove: { file: 'node', args: ['--import', 'tsx/esm', 'apps/cli/src/bin.ts', 'plugin', '--profile', '{profile}', 'remove', '--store-dir', '{storeDir}', '-w', '{pluginName}'] },
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: options.body ? { 'Content-Type': 'application/json', ...options.headers } : options.headers,
+  })
+  const data = await response.json()
+  if (!response.ok) throw new Error(data.error || `请求失败：${response.status}`)
+  return data
+}
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>'"]/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[character])
+}
+
+function toast(message, error = false) {
+  const element = $('#toast')
+  element.textContent = message
+  element.className = error ? 'show error' : 'show'
+  clearTimeout(toast.timer)
+  toast.timer = setTimeout(() => { element.className = '' }, 3600)
+}
+
+function formatTime(value) {
+  if (!value) return '—'
+  return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium' }).format(new Date(value))
+}
+
+function statusLabel(status) {
+  return ({ running: '运行中', stopped: '已停止', unbuilt: '未构建', outdated: '待重建' })[status] ?? status
+}
+
+function versionName(id) {
+  return state.data.catalog.versions.find(item => item.id === id)?.name ?? id
+}
+
+function itemName(kind, id) {
+  return state.data.catalog[kind].find(item => item.id === id)?.name ?? id
+}
+
+async function refresh({ quiet = false } = {}) {
+  try {
+    state.data = await api('/api/state')
+    render()
+    $('#manager-status').textContent = '管理服务在线'
+    $('#manager-status').className = 'status online'
+  } catch (error) {
+    $('#manager-status').textContent = '管理服务断开'
+    $('#manager-status').className = 'status failed'
+    if (!quiet) toast(error.message, true)
+  }
+}
+
+function render() {
+  renderSummary()
+  renderEnvironments()
+  renderOfficialTags()
+  renderCatalog()
+  renderSharedCache()
+  renderActivity()
+  populateForms()
+}
+
+function renderOfficialTags() {
+  const official = state.data.official
+  const checking = state.data.jobs.some(job => job.type === 'official-check' && job.status === 'running')
+  const button = $('#check-official-tags')
+  button.disabled = checking
+  button.textContent = checking ? '正在检查…' : '检查新 Tag'
+  $('#official-meta').textContent = official.lastCheckedAt
+    ? `${official.repository} · 上次检查 ${formatTime(official.lastCheckedAt)}`
+    : `${official.repository} · 尚未检查`
+  const target = $('#official-tag-list')
+  if (!official.tags.length) {
+    target.innerHTML = '<p class="meta" style="margin:14px 0 0">点击“检查新 Tag”读取官方 Git 标签。</p>'
+    return
+  }
+  target.innerHTML = official.tags.slice(0, 30).map(tag => {
+    const downloadJob = state.data.jobs.find(job => job.type === 'official-download' && job.subject === tag.tag && ['running', 'pausing', 'paused', 'cancelling'].includes(job.status))
+    const badge = tag.downloaded
+      ? '<span class="badge local">本地基线已就绪</span>'
+      : tag.registered ? '<span class="badge">已登记</span>' : '<span class="badge new">新 Tag</span>'
+    const adapter = tag.adapterStatus === 'inherited' ? '<span class="badge review">适配器待复核</span>' : ''
+    return `<div class="tag-row">
+      <div class="tag-main"><strong>${esc(tag.tag)}</strong><p class="meta">${esc(tag.commit.slice(0, 12))} · ${esc(tag.id)}</p></div>
+      <div class="tag-actions">${badge}${adapter}${tag.adapterStatus === 'inherited' ? `<button data-review-version="${esc(tag.id)}">复核适配器</button>` : ''}<button data-download-tag="${esc(tag.tag)}" ${tag.downloaded || downloadJob ? 'disabled' : ''}>${downloadJob ? jobStatusLabel(downloadJob.status) : tag.downloaded ? '无需重复拉取' : '拉取并登记本地基线'}</button></div>
+    </div>`
+  }).join('')
+}
+
+function renderSummary() {
+  const environments = state.data.environments
+  const values = [
+    ['实例总数', environments.length],
+    ['运行中', environments.filter(item => item.status === 'running').length],
+    ['已登记版本', state.data.catalog.versions.length],
+    ['补丁 / 插件', `${state.data.catalog.patches.length} / ${state.data.catalog.plugins.length}`],
+  ]
+  $('#summary').innerHTML = values.map(([label, value]) => `<div class="summary-card"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')
+}
+
+function renderEnvironments() {
+  const target = $('#environment-list')
+  if (!state.data.environments.length) {
+    target.innerHTML = '<div class="empty">还没有独立实例。先在“源码与扩展目录”准备一个 DSH 源码基线，再新建实例并选择兼容扩展。</div>'
+    return
+  }
+  target.innerHTML = state.data.environments.map(environment => {
+    const running = environment.status === 'running'
+    const startDisabled = !['stopped'].includes(environment.status)
+    const version = state.data.catalog.versions.find(item => item.id === environment.versionId)
+    return `<article class="environment-card" data-environment="${esc(environment.id)}">
+      <header><div><h3>${esc(environment.name)}</h3><div class="meta">${esc(environment.id)}</div></div><span class="status ${esc(environment.status)}">${statusLabel(environment.status)}</span></header>
+      <dl class="environment-details">
+        <div><dt>DSH 版本</dt><dd>${esc(versionName(environment.versionId))}</dd></div>
+        <div><dt>构建源码</dt><dd>${esc(versionSourceSummary(version))}</dd></div>
+        <div><dt>访问地址</dt><dd>127.0.0.1:${esc(environment.port)}</dd></div>
+        <div><dt>Profile</dt><dd>${esc(environment.profile)}</dd></div>
+        <div><dt>最近构建</dt><dd>${esc(formatTime(environment.build?.builtAt))}</dd></div>
+      </dl>
+      <div><div class="meta">补丁</div><div class="chips">${environment.patchIds.length ? extensionChips(environment, 'patches', environment.patchIds) : '<span class="chip">原版，无补丁</span>'}</div></div>
+      <div style="margin-top:10px"><div class="meta">插件</div><div class="chips">${environment.pluginIds.length ? extensionChips(environment, 'plugins', environment.pluginIds) : '<span class="chip">无额外插件</span>'}</div></div>
+      <div class="card-actions">
+        <button data-action="edit">配置 / 增减扩展</button>
+        <button data-action="duplicate">复制实例</button>
+        <button data-action="build">${environment.build ? '重建' : '构建'}</button>
+        <button data-action="start" ${startDisabled ? 'disabled' : ''}>启动</button>
+        <button data-action="stop" ${running ? '' : 'disabled'}>停止</button>
+        <button data-action="open" ${running ? '' : 'disabled'}>打开</button>
+        <button data-action="logs">日志</button>
+        <button class="danger-quiet" data-action="delete" ${running ? 'disabled' : ''}>删除</button>
+      </div>
+    </article>`
+  }).join('')
+}
+
+function extensionChips(environment, kind, ids) {
+  const disabled = environment.status === 'running' ? 'disabled' : ''
+  return ids.map(id => `<span class="chip removable"><span>${esc(itemName(kind, id))}</span><button type="button" data-remove-kind="${kind}" data-remove-id="${esc(id)}" ${disabled} aria-label="从此实例卸载 ${esc(itemName(kind, id))}">卸载</button></span>`).join('')
+}
+
+function renderCatalog() {
+  $('#version-list').innerHTML = state.data.catalog.versions.map(item => {
+    const sourceBadge = item.source.kind === 'local-git' ? '<span class="badge local">本地基线 · 构建不联网</span>' : '<span class="badge remote">远程源 · 构建会联网</span>'
+    const adapterBadge = item.adapterStatus === 'inherited' ? '<span class="badge review">命令待复核</span>' : '<span class="badge">命令已复核</span>'
+    return `<div class="catalog-item" data-catalog-kind="versions" data-catalog-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><div class="badge-row">${sourceBadge}${adapterBadge}</div><p>版本标识：${esc(item.id)}</p><p>精确基线：${esc(item.source.ref)}</p><p>来源：${esc(item.source.location)}</p>${catalogActions('versions', item, true)}</div>`
+  }).join('') || '<p class="meta">暂无源码基线</p>'
+  $('#patch-list').innerHTML = state.data.catalog.patches.map(item => `<div class="catalog-item" data-catalog-kind="patches" data-catalog-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><p>${esc(item.id)} · 应用顺序 ${esc(item.order)}</p><p>兼容 DSH：${esc(compatibilityLabel(item.versions))}</p><p>SHA-256 ${esc(item.sha256.slice(0, 16))}…</p>${catalogActions('patches', item)}</div>`).join('') || '<p class="meta">暂无补丁</p>'
+  $('#plugin-list').innerHTML = state.data.catalog.plugins.map(item => `<div class="catalog-item" data-catalog-kind="plugins" data-catalog-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><p>${esc(item.id)} · ${esc(pluginSourceLabel(item))}</p><p>安装入口：目标版本的 DSH plugin 命令</p><p>安装内容：${esc(item.spec)}</p><p>兼容 DSH：${esc(compatibilityLabel(item.versions))}</p>${catalogActions('plugins', item)}</div>`).join('') || '<p class="meta">暂无插件</p>'
+}
+
+function renderSharedCache() {
+  const cache = state.data.sharedCache
+  if (!cache) return
+  const storeLabel = ({ workspace: '复用工作区现有仓库', configured: '使用指定共享仓库', managed: '管理器专用共享仓库' })[cache.pnpmStoreSource] ?? '共享仓库'
+  $('#shared-cache-summary').innerHTML = [
+    ['Corepack 工具', cache.corepack, '同一 pnpm 版本只准备一次'],
+    ['npm 下载', cache.npm, '跨实例复用包下载'],
+    ['pnpm 内容仓库', cache.pnpmStore, storeLabel],
+  ].map(([label, path, detail]) => `<div><strong>${esc(label)}</strong><p>${esc(detail)}</p><code>${esc(path)}</code></div>`).join('')
+}
+
+function compatibilityLabel(versionIds) {
+  return versionIds?.length ? versionIds.map(versionName).join('、') : '所有已登记版本'
+}
+
+function versionSourceSummary(version) {
+  if (!version) return '未知来源'
+  return version.source?.kind === 'local-git' ? '管理器本地基线（不访问 GitHub）' : '远程 Git（构建时联网）'
+}
+
+function catalogActions(kind, item, source = false) {
+  const review = kind === 'versions' && item.adapterStatus === 'inherited' ? '<button class="primary" data-catalog-action="review">复核适配器</button>' : ''
+  return `<div class="catalog-actions">${source ? '<button data-catalog-action="source">查看源码</button>' : ''}${review}<button data-catalog-action="edit">编辑</button><button class="danger-quiet" data-catalog-action="delete" ${item.protected ? 'disabled title="内置项目不能删除"' : ''}>删除</button></div>`
+}
+
+function pluginSourceLabel(item) {
+  return ({ npm: 'npm 包', git: '受管 Git 源码', local: '本地源码' })[item.source?.kind] || (item.spec.startsWith('link:') ? '本地源码' : 'npm 包')
+}
+
+function renderActivity() {
+  $('#job-list').innerHTML = state.data.jobs.map(job => `<div class="timeline-item ${esc(job.status)}"><span class="timeline-dot"></span><div><p><strong>${esc(job.type)}</strong> · ${esc(job.subject)} · ${esc(jobStatusLabel(job.status))}</p><p class="meta">${esc(job.lines.at(-1) || job.error || job.status)}</p>${job.progress !== undefined ? `<div class="job-progress"><progress max="100" value="${esc(job.progress)}"></progress><span>${esc(job.phase || 'Git')} · ${esc(job.progress)}%</span></div>` : ''}${jobControls(job)}<time>${formatTime(job.updatedAt)}</time></div></div>`).join('') || '<p class="meta">暂无后台任务</p>'
+  $('#activity-list').innerHTML = state.data.activity.map(item => `<div class="timeline-item"><span class="timeline-dot"></span><div><p>${esc(item.message)}</p><time>${formatTime(item.at)}</time></div></div>`).join('') || '<p class="meta">暂无操作记录</p>'
+}
+
+function jobStatusLabel(status) {
+  return ({ running: '正在下载…', pausing: '正在暂停…', paused: '已暂停', cancelling: '正在取消…', cancelled: '已取消', succeeded: '已完成', failed: '失败' })[status] ?? status
+}
+
+function jobControls(job) {
+  if (job.type !== 'official-download') return ''
+  if (job.status === 'running') return `<div class="job-actions"><button data-job-action="pause" data-job-id="${esc(job.id)}">暂停</button><button class="danger-quiet" data-job-action="cancel" data-job-id="${esc(job.id)}">取消</button></div>`
+  if (job.status === 'paused') return `<div class="job-actions"><button class="primary" data-job-action="resume" data-job-id="${esc(job.id)}">继续</button><button class="danger-quiet" data-job-action="cancel" data-job-id="${esc(job.id)}">取消</button></div>`
+  if (job.status === 'failed') return `<div class="job-actions"><button data-job-action="resume" data-job-id="${esc(job.id)}">重试</button><button class="danger-quiet" data-job-action="cancel" data-job-id="${esc(job.id)}">清理临时数据</button></div>`
+  if (['pausing', 'cancelling'].includes(job.status)) return '<div class="job-actions"><button disabled>处理中…</button></div>'
+  return ''
+}
+
+function populateForms() {
+  const versionOptions = state.data.catalog.versions.map(item => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('')
+  const environmentVersion = $('#environment-form [name=versionId]')
+  const selectedEnvironmentVersion = environmentVersion.value
+  environmentVersion.innerHTML = versionOptions
+  if ([...environmentVersion.options].some(option => option.value === selectedEnvironmentVersion)) {
+    environmentVersion.value = selectedEnvironmentVersion
+  }
+  for (const form of ['#patch-form', '#plugin-form']) {
+    const select = $(`${form} [name=versions]`)
+    const selected = new Set([...select.selectedOptions].map(option => option.value))
+    select.innerHTML = versionOptions
+    for (const option of select.options) option.selected = selected.has(option.value)
+  }
+}
+
+function showEnvironmentDialog(environment, { duplicate = false, versionChange = false } = {}) {
+  const form = $('#environment-form')
+  const editing = Boolean(environment) && !duplicate
+  const versionLocked = editing && Boolean(environment?.build)
+  form.reset()
+  form.elements.editing.value = editing ? environment.id : ''
+  form.elements.id.value = editing ? environment.id : ''
+  form.elements.id.readOnly = editing
+  form.elements.name.value = versionChange ? `${environment.name} · 新版本` : duplicate ? `${environment.name} · 新实例` : environment?.name ?? ''
+  const alternateVersion = versionChange
+    ? state.data.catalog.versions.filter(item => item.id !== environment.versionId).at(-1)?.id
+    : undefined
+  form.elements.versionId.value = alternateVersion ?? environment?.versionId ?? state.data.catalog.versions[0]?.id ?? ''
+  form.elements.versionId.disabled = versionLocked
+  form.elements.port.value = duplicate ? nextPort() : environment?.port ?? nextPort()
+  form.elements.profile.value = environment?.profile ?? 'web'
+  renderCompatibilityChoices(form.elements.versionId.value, environment)
+  $('#environment-version-lock').hidden = !versionLocked
+  $('#environment-dialog-title').textContent = versionChange ? '复制为新版本实例' : duplicate ? '复制为独立实例' : editing ? '配置独立实例' : '新建独立实例'
+  if (!$('#environment-dialog').open) $('#environment-dialog').showModal()
+}
+
+function copyForVersionChange() {
+  const id = $('#environment-form').elements.editing.value
+  const environment = state.data.environments.find(item => item.id === id)
+  if (!environment) return
+  showEnvironmentDialog(environment, { duplicate: true, versionChange: true })
+}
+
+function showCatalogDialog(kind, item, { review = false } = {}) {
+  const singular = { versions: 'version', patches: 'patch', plugins: 'plugin' }[kind]
+  const form = $(`#${singular}-form`)
+  form.reset()
+  form.dataset.mode = review ? 'review' : 'edit'
+  for (const field of ['name', 'sourceKind', 'sourceRef', 'sourceLocation']) {
+    if (form.elements[field]) form.elements[field].disabled = false
+  }
+  form.elements.editing.value = item?.id ?? ''
+  form.elements.id.value = item?.id ?? ''
+  form.elements.id.readOnly = Boolean(item)
+  if (kind === 'versions') {
+    form.elements.name.value = item?.name ?? ''
+    form.elements.sourceKind.value = item?.source?.kind ?? 'local-git'
+    form.elements.sourceLocation.value = item?.source?.location ?? ''
+    form.elements.sourceRef.value = item?.source?.ref ?? ''
+    form.elements.recipes.value = JSON.stringify(item?.recipes ?? defaultRecipes, null, 2)
+    updateVersionSourceHelp(form.elements.sourceKind.value)
+    const title = form.querySelector('h2')
+    const submit = form.querySelector('button[type="submit"]')
+    title.textContent = review ? `复核 ${item.name} 适配器` : item ? '编辑 DSH 版本基线' : '登记自定义 DSH 版本'
+    submit.textContent = review ? '确认复核通过' : item ? '保存版本' : '登记版本'
+    form.querySelector('details').open = review
+    if (review) {
+      for (const field of ['name', 'sourceKind', 'sourceRef', 'sourceLocation']) form.elements[field].disabled = true
+      form.querySelector('details').open = true
+    }
+  } else if (kind === 'patches') {
+    form.elements.name.value = item?.name ?? ''
+    form.elements.file.value = item?.file ?? ''
+    form.elements.order.value = item?.order ?? 100
+    form.elements.description.value = item?.description ?? ''
+    selectVersions(form.elements.versions, item?.versions ?? [])
+  } else {
+    form.elements.name.value = item?.name ?? ''
+    form.elements.sourceKind.value = item?.source?.kind ?? (item?.spec?.startsWith('link:') ? 'local' : 'npm')
+    form.elements.spec.value = item?.source?.kind === 'npm' || !item?.source ? item?.spec ?? '' : ''
+    form.elements.gitLocation.value = item?.source?.kind === 'git' ? item.source.location : ''
+    form.elements.localLocation.value = item?.source?.kind === 'local' ? item.source.location : (item?.spec?.startsWith('link:') ? item.spec.slice(5) : '')
+    form.elements.sourceRef.value = item?.source?.requestedRef ?? item?.source?.ref ?? 'HEAD'
+    form.elements.packageName.value = item?.packageName ?? ''
+    form.elements.description.value = item?.description ?? ''
+    selectVersions(form.elements.versions, item?.versions ?? [])
+    updatePluginSourceFields(form.elements.sourceKind.value)
+  }
+  if (kind !== 'versions') {
+    $(`#${singular}-dialog h2`).textContent = `${item ? '编辑' : '登记'}${{ patches: '补丁', plugins: '插件' }[kind]}`
+  }
+  $(`#${singular}-dialog`).showModal()
+}
+
+function selectVersions(select, values) {
+  for (const option of select.options) option.selected = values.includes(option.value)
+}
+
+function updatePluginSourceFields(kind) {
+  $$('[data-plugin-source]').forEach(element => { element.hidden = element.dataset.pluginSource !== kind })
+  $('#plugin-form [name=spec]').required = kind === 'npm'
+  $('#plugin-form [name=gitLocation]').required = kind === 'git'
+  $('#plugin-form [name=localLocation]').required = kind === 'local'
+  $('#plugin-source-help').textContent = {
+    npm: 'npm 来源只保存包 spec；构建实例时由目标 DSH 的插件命令从 registry 安装到该实例 Profile。',
+    git: '登记时管理器把指定 Tag/Commit 拉取到本地一次；实例构建时复制独立快照，再由目标 DSH 的插件命令安装。',
+    local: '管理器读取本地 package.json；实例构建时复制独立快照，再由目标 DSH 的插件命令安装，运行实例不会直接引用开发目录。',
+  }[kind]
+}
+
+function updateVersionSourceHelp(kind) {
+  $('#version-source-help').textContent = kind === 'local-git'
+    ? '实例构建时从这个本地仓库创建独立副本，不访问 GitHub。官方 Tag 请优先使用页面上的“拉取到本地”，无需重复登记。'
+    : '这是远程 Git 来源：每次构建实例都会访问该地址。若是官方 Tag，建议改用“拉取到本地”建立缓存基线。'
+}
+
+function renderCompatibilityChoices(versionId, environment) {
+  const patches = state.data.catalog.patches.filter(item => !item.versions.length || item.versions.includes(versionId))
+  const plugins = state.data.catalog.plugins.filter(item => !item.versions.length || item.versions.includes(versionId))
+  $('#environment-patches').innerHTML = choices('patchIds', patches, environment?.patchIds ?? [])
+  $('#environment-plugins').innerHTML = choices('pluginIds', plugins, environment?.pluginIds ?? [])
+}
+
+function choices(name, items, selected) {
+  if (!items.length) return '<span class="meta">此版本没有兼容项</span>'
+  return items.map(item => {
+    const source = name === 'pluginIds' ? ` · ${pluginSourceLabel(item)}` : ''
+    return `<label><input type="checkbox" name="${name}" value="${esc(item.id)}" ${selected.includes(item.id) ? 'checked' : ''}><span><strong>${esc(item.name)}</strong><br><span class="meta">${esc(item.description || item.id)}${esc(source)}</span></span></label>`
+  }).join('')
+}
+
+function nextPort() {
+  const used = new Set(state.data.environments.map(item => item.port))
+  let port = 3081
+  while (used.has(port)) port += 1
+  return port
+}
+
+function selectedValues(form, name) {
+  return [...form.querySelectorAll(`[name=${name}]:checked`)].map(input => input.value)
+}
+
+async function saveEnvironment(event) {
+  event.preventDefault()
+  const form = event.currentTarget
+  const payload = {
+    editingId: form.elements.editing.value || undefined,
+    id: form.elements.id.value,
+    name: form.elements.name.value,
+    versionId: form.elements.versionId.value,
+    port: Number(form.elements.port.value),
+    profile: form.elements.profile.value,
+    patchIds: selectedValues(form, 'patchIds'),
+    pluginIds: selectedValues(form, 'pluginIds'),
+  }
+  await api('/api/environments', { method: 'POST', body: JSON.stringify(payload) })
+  $('#environment-dialog').close()
+  const changedBuiltEnvironment = Boolean(form.elements.editing.value && state.data.environments.find(item => item.id === form.elements.editing.value)?.build)
+  toast(changedBuiltEnvironment ? '实例配置已保存；扩展组合变化后请点击“重建”使其生效' : '实例配置已保存；点击“构建”安装所选补丁与插件')
+  await refresh({ quiet: true })
+}
+
+async function environmentAction(card, action) {
+  const id = card.dataset.environment
+  const environment = state.data.environments.find(item => item.id === id)
+  if (action === 'edit') return showEnvironmentDialog(environment)
+  if (action === 'duplicate') return showEnvironmentDialog(environment, { duplicate: true })
+  if (action === 'open') return window.open(`http://127.0.0.1:${environment.port}/`, '_blank', 'noopener')
+  if (action === 'logs') return openLogs(id)
+  if (action === 'delete') return showEnvironmentDelete(environment)
+  if (action === 'build') {
+    await api(`/api/environments/${encodeURIComponent(id)}/build`, { method: 'POST', body: JSON.stringify({ prepare: true }) })
+    const version = state.data.catalog.versions.find(item => item.id === environment.versionId)
+    toast(version?.source?.kind === 'local-git'
+      ? '构建已开始：从本地源码基线创建实例副本，不会重新访问 GitHub'
+      : '构建已开始：此版本登记的是远程 Git 来源，构建会访问远程仓库')
+    switchTab('activity')
+  } else {
+    await api(`/api/environments/${encodeURIComponent(id)}/${action}`, { method: 'POST' })
+    toast(action === 'start' ? '环境已启动' : '环境已停止')
+  }
+  await refresh({ quiet: true })
+}
+
+async function openLogs(id, kind = 'runtime') {
+  state.logEnvironment = id
+  state.logKind = kind
+  const environment = state.data.environments.find(item => item.id === id)
+  $('#log-title').textContent = `${environment.name} · 日志`
+  $$('.log-tabs button').forEach(button => button.classList.toggle('active', button.dataset.logKind === kind))
+  if (!$('#log-dialog').open) $('#log-dialog').showModal()
+  const result = await api(`/api/environments/${encodeURIComponent(id)}/logs?kind=${kind}`)
+  $('#log-content').textContent = result.content || '暂无日志'
+  $('#log-content').scrollTop = $('#log-content').scrollHeight
+}
+
+async function registerPatch(event) {
+  event.preventDefault()
+  const form = event.currentTarget
+  await api('/api/catalog/patches', { method: 'POST', body: JSON.stringify({
+    id: form.elements.id.value,
+    name: form.elements.name.value,
+    file: form.elements.file.value,
+    versions: [...form.elements.versions.selectedOptions].map(option => option.value),
+    order: Number(form.elements.order.value),
+    description: form.elements.description.value,
+  }) })
+  $('#patch-dialog').close(); form.reset(); toast('补丁已登记并固定校验值'); await refresh({ quiet: true })
+}
+
+async function registerPlugin(event) {
+  event.preventDefault()
+  const form = event.currentTarget
+  await api('/api/catalog/plugins', { method: 'POST', body: JSON.stringify({
+    id: form.elements.id.value,
+    name: form.elements.name.value,
+    spec: form.elements.spec.value,
+    sourceKind: form.elements.sourceKind.value,
+    sourceLocation: form.elements.sourceKind.value === 'git' ? form.elements.gitLocation.value : form.elements.localLocation.value,
+    sourceRef: form.elements.sourceRef.value,
+    packageName: form.elements.packageName.value,
+    versions: [...form.elements.versions.selectedOptions].map(option => option.value),
+    description: form.elements.description.value,
+  }) })
+  $('#plugin-dialog').close(); form.reset(); toast('插件来源与兼容版本登记任务已开始；登记后可在实例配置中选择安装'); switchTab('activity'); await refresh({ quiet: true })
+}
+
+function showRemoveDialog(environment, kind, extensionId) {
+  const label = kind === 'patches' ? '补丁' : '插件'
+  const name = itemName(kind, extensionId)
+  state.pendingRemoval = { environmentId: environment.id, kind, extensionId }
+  $('#remove-title').textContent = `从 ${environment.name} 卸载${label}`
+  $('#remove-summary').textContent = `${name} 只会从这个实例中移除，其他实例不会变化。`
+  $('#remove-detail').textContent = environment.build
+    ? kind === 'patches'
+      ? '确认后会从官方干净基线自动重建此实例，不会对现有源码做反向强拆。'
+      : '确认后会从此实例的 Profile 中移除插件，并从官方干净基线自动重建；此实例的数据目录会保留。'
+    : '此实例尚未构建，确认后只会更新它的配置。'
+  $('#remove-dialog').showModal()
+}
+
+async function confirmRemoval() {
+  const pending = state.pendingRemoval
+  if (!pending) return
+  const button = $('#confirm-remove')
+  button.disabled = true
+  try {
+    const result = await api(`/api/environments/${encodeURIComponent(pending.environmentId)}/${pending.kind}/${encodeURIComponent(pending.extensionId)}`, { method: 'DELETE' })
+    $('#remove-dialog').close()
+    state.pendingRemoval = null
+    toast(result.job ? '卸载任务已开始，实例将自动重建' : '已从未构建实例中移除')
+    await refresh({ quiet: true })
+    if (result.job) switchTab('activity')
+  } finally {
+    button.disabled = false
+  }
+}
+
+async function openSource(versionId, path = '') {
+  state.sourceVersion = versionId
+  state.sourcePath = path
+  const result = await api(`/api/catalog/versions/${encodeURIComponent(versionId)}/source?path=${encodeURIComponent(path)}`)
+  const version = state.data.catalog.versions.find(item => item.id === versionId)
+  $('#source-title').textContent = `${version.name} · 源码`
+  $('#source-path').textContent = result.path || '/'
+  $('#source-up').disabled = !result.path
+  if (result.type === 'directory') {
+    $('#source-content').innerHTML = result.entries.map(entry => `<button class="source-entry" data-source-path="${esc([result.path, entry.name].filter(Boolean).join('/'))}"><span>${entry.type === 'directory' ? 'DIR' : 'FILE'}</span>${esc(entry.name)}</button>`).join('') || '<p class="meta">空目录</p>'
+  } else {
+    $('#source-content').innerHTML = result.binary ? `<p class="meta">二进制文件或文件超过 300 KB，大小 ${esc(result.size)} 字节。</p>` : `<pre>${esc(result.content)}</pre>`
+  }
+  if (!$('#source-dialog').open) $('#source-dialog').showModal()
+}
+
+function showCatalogDelete(kind, item) {
+  state.pendingCatalogDelete = { kind, id: item.id }
+  $('#catalog-delete-title').textContent = `删除${{ versions: '版本', patches: '补丁', plugins: '插件' }[kind]}`
+  $('#catalog-delete-summary').textContent = `将从管理目录删除“${item.name}”。仍被实例使用时，管理器会拒绝删除；外部补丁文件不会被删除。`
+  $('#catalog-delete-dialog').showModal()
+}
+
+function showEnvironmentDelete(environment) {
+  state.pendingEnvironmentDelete = environment.id
+  $('#environment-delete-title').textContent = `删除 ${environment.name}`
+  $('#environment-delete-dialog input[value=archive]').checked = true
+  $('#environment-delete-dialog').showModal()
+}
+
+async function confirmCatalogDelete() {
+  const pending = state.pendingCatalogDelete
+  if (!pending) return
+  await api(`/api/catalog/${pending.kind}/${encodeURIComponent(pending.id)}`, { method: 'DELETE' })
+  $('#catalog-delete-dialog').close()
+  state.pendingCatalogDelete = null
+  toast('目录项已删除')
+  await refresh({ quiet: true })
+}
+
+async function confirmEnvironmentDelete() {
+  if (!state.pendingEnvironmentDelete) return
+  const mode = $('#environment-delete-dialog input[name=deleteMode]:checked').value
+  await api(`/api/environments/${encodeURIComponent(state.pendingEnvironmentDelete)}?mode=${mode}`, { method: 'DELETE' })
+  $('#environment-delete-dialog').close()
+  state.pendingEnvironmentDelete = null
+  toast(mode === 'archive' ? '实例已归档，数据可恢复' : '实例及其数据已彻底删除')
+  await refresh({ quiet: true })
+}
+
+async function registerVersion(event) {
+  event.preventDefault()
+  const form = event.currentTarget
+  if (form.dataset.mode === 'review') {
+    await api(`/api/catalog/versions/${encodeURIComponent(form.elements.id.value)}/adapter-review`, {
+      method: 'POST',
+      body: JSON.stringify({ recipes: JSON.parse(form.elements.recipes.value) }),
+    })
+    $('#version-dialog').close(); form.reset(); toast('命令适配器已复核'); await refresh({ quiet: true })
+    return
+  }
+  await api('/api/catalog/versions', { method: 'POST', body: JSON.stringify({
+    id: form.elements.id.value,
+    name: form.elements.name.value,
+    source: { kind: form.elements.sourceKind.value, location: form.elements.sourceLocation.value, ref: form.elements.sourceRef.value },
+    recipes: JSON.parse(form.elements.recipes.value),
+  }) })
+  $('#version-dialog').close(); form.reset(); toast('DSH 版本已登记'); await refresh({ quiet: true })
+}
+
+function switchTab(name) {
+  $$('.tab').forEach(tab => tab.classList.toggle('active', tab.dataset.tab === name))
+  $$('.view').forEach(view => view.classList.toggle('active', view.id === `view-${name}`))
+}
+
+document.addEventListener('click', async event => {
+  const tab = event.target.closest('[data-tab]')
+  if (tab) switchTab(tab.dataset.tab)
+  const opener = event.target.closest('[data-open]')
+  if (opener) {
+    const type = opener.dataset.open
+    if (type === 'environment') showEnvironmentDialog()
+    else showCatalogDialog({ version: 'versions', patch: 'patches', plugin: 'plugins' }[type])
+  }
+  const closer = event.target.closest('[data-close]')
+  if (closer) {
+    closer.closest('dialog').close()
+    if (closer.closest('#remove-dialog')) state.pendingRemoval = null
+  }
+  const removeButton = event.target.closest('[data-remove-kind]')
+  if (removeButton) {
+    const card = removeButton.closest('[data-environment]')
+    const environment = state.data.environments.find(item => item.id === card.dataset.environment)
+    showRemoveDialog(environment, removeButton.dataset.removeKind, removeButton.dataset.removeId)
+  }
+  const action = event.target.closest('[data-action]')
+  if (action) {
+    const immediate = ['edit', 'duplicate', 'open', 'logs', 'delete'].includes(action.dataset.action)
+    if (!immediate) action.disabled = true
+    try { await environmentAction(action.closest('[data-environment]'), action.dataset.action) }
+    catch (error) { toast(error.message, true) }
+    finally { if (immediate) action.disabled = false }
+  }
+  const catalogAction = event.target.closest('[data-catalog-action]')
+  if (catalogAction) {
+    const card = catalogAction.closest('[data-catalog-kind]')
+    const kind = card.dataset.catalogKind
+    const item = state.data.catalog[kind].find(entry => entry.id === card.dataset.catalogId)
+    if (catalogAction.dataset.catalogAction === 'edit') showCatalogDialog(kind, item)
+    else if (catalogAction.dataset.catalogAction === 'review') showCatalogDialog(kind, item, { review: true })
+    else if (catalogAction.dataset.catalogAction === 'delete') showCatalogDelete(kind, item)
+    else if (catalogAction.dataset.catalogAction === 'source') openSource(item.id).catch(error => toast(error.message, true))
+  }
+  const reviewButton = event.target.closest('[data-review-version]')
+  if (reviewButton) {
+    const item = state.data.catalog.versions.find(entry => entry.id === reviewButton.dataset.reviewVersion)
+    if (item) showCatalogDialog('versions', item, { review: true })
+  }
+  const sourceEntry = event.target.closest('[data-source-path]')
+  if (sourceEntry) openSource(state.sourceVersion, sourceEntry.dataset.sourcePath).catch(error => toast(error.message, true))
+  const logButton = event.target.closest('[data-log-kind]')
+  if (logButton && state.logEnvironment) {
+    try { await openLogs(state.logEnvironment, logButton.dataset.logKind) }
+    catch (error) { toast(error.message, true) }
+  }
+  const downloadButton = event.target.closest('[data-download-tag]')
+  if (downloadButton) {
+    downloadButton.disabled = true
+    try {
+      await api(`/api/official/tags/${encodeURIComponent(downloadButton.dataset.downloadTag)}/download`, { method: 'POST' })
+      toast(`${downloadButton.dataset.downloadTag} 已加入下载任务`)
+      await refresh({ quiet: true })
+    } catch (error) {
+      toast(error.message, true)
+      downloadButton.disabled = false
+    }
+  }
+  const jobButton = event.target.closest('[data-job-action]')
+  if (jobButton) {
+    jobButton.disabled = true
+    try {
+      await api(`/api/jobs/${encodeURIComponent(jobButton.dataset.jobId)}/${jobButton.dataset.jobAction}`, { method: 'POST' })
+      toast(({ pause: '正在暂停下载', resume: '正在继续或重试下载', cancel: '正在取消并清理下载' })[jobButton.dataset.jobAction])
+      await refresh({ quiet: true })
+    } catch (error) {
+      toast(error.message, true)
+      jobButton.disabled = false
+    }
+  }
+})
+
+$('#environment-form [name=versionId]').addEventListener('change', event => renderCompatibilityChoices(event.target.value))
+$('#theme-toggle').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'))
+$('#environment-form').addEventListener('submit', event => saveEnvironment(event).catch(error => toast(error.message, true)))
+$('#copy-for-version-change').addEventListener('click', copyForVersionChange)
+$('#patch-form').addEventListener('submit', event => registerPatch(event).catch(error => toast(error.message, true)))
+$('#plugin-form').addEventListener('submit', event => registerPlugin(event).catch(error => toast(error.message, true)))
+$('#plugin-form [name=sourceKind]').addEventListener('change', event => updatePluginSourceFields(event.target.value))
+$('#version-form').addEventListener('submit', event => registerVersion(event).catch(error => toast(error.message, true)))
+$('#version-form [name=sourceKind]').addEventListener('change', event => updateVersionSourceHelp(event.target.value))
+$('#refresh').addEventListener('click', () => refresh())
+$('#check-official-tags').addEventListener('click', async event => {
+  event.currentTarget.disabled = true
+  try {
+    await api('/api/official/check', { method: 'POST' })
+    toast('正在检查官方 Tag')
+    await refresh({ quiet: true })
+  } catch (error) {
+    toast(error.message, true)
+    event.currentTarget.disabled = false
+  }
+})
+$('#confirm-remove').addEventListener('click', () => confirmRemoval().catch(error => toast(error.message, true)))
+$('#confirm-catalog-delete').addEventListener('click', () => confirmCatalogDelete().catch(error => toast(error.message, true)))
+$('#confirm-environment-delete').addEventListener('click', () => confirmEnvironmentDelete().catch(error => toast(error.message, true)))
+$('#source-up').addEventListener('click', () => {
+  const parent = state.sourcePath.split('/').slice(0, -1).join('/')
+  openSource(state.sourceVersion, parent).catch(error => toast(error.message, true))
+})
+
+applyTheme(document.documentElement.dataset.theme, { persist: false })
+await refresh()
+state.poll = setInterval(() => refresh({ quiet: true }), 3000)

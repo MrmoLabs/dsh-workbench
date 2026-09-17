@@ -1,0 +1,1256 @@
+diff --git a/packages/client/ui-chat/README.i18n.yaml b/packages/client/ui-chat/README.i18n.yaml
+index 4db27677d..3e5580714 100644
+--- a/packages/client/ui-chat/README.i18n.yaml
++++ b/packages/client/ui-chat/README.i18n.yaml
+@@ -2,5 +2,5 @@
+ # side as of the last confirmed-consistent state. Both languages carry equal authority;
+ # after editing either side, bring the other along and re-record with:
+ #   pnpm run verify-translation-pairing --write packages/client/ui-chat/README.md
+-README.md: 860dcb9eeb9c92a14d9128d9d8c95c29796726f8
+-README.zh.md: 4dd06a16b19b14cacc0ded603cc1cf8869dd1a43
++README.md: 7b7a76a243cdfc7200f77c6b7fa772f5ad33300b
++README.zh.md: f7950e0f8eaa1e85ebb59435b22cb45ae6fc3c3e
+diff --git a/packages/client/ui-chat/README.md b/packages/client/ui-chat/README.md
+index 860dcb9ee..7b7a76a24 100644
+--- a/packages/client/ui-chat/README.md
++++ b/packages/client/ui-chat/README.md
+@@ -14,6 +14,7 @@ File-mention providers receive the viewed Session ID with the closing-turn owner
+ 
+ ## Table of Contents
+ 
++- [Branch action extension](#branch-action-extension)
+ - [System prompt row](#system-prompt-row)
+ - [Turn token usage](#turn-token-usage)
+ - [Turn Process Folding](#turn-process-folding)
+@@ -24,6 +25,13 @@ File-mention providers receive the viewed Session ID with the closing-turn owner
+ 
+ -----
+ 
++<a id="branch-action-extension"></a>
++## Branch action extension
++
++The optional selector-routed chain slot `conversation.chat.branch-action` replaces the shipped completed-turn branch control when a contribution accepts the current Session. Its owner supplies `sessionId`, the closing `seq`, and an `unavailable` flag; the selected occupant owns its label, accessibility, and action semantics. When every contribution declines, the standard **Branch in new conversation** action and behavior remain unchanged.
++
++-----
++
+ <a id="system-prompt-row"></a>
+ ## System prompt row
+ 
+diff --git a/packages/client/ui-chat/README.zh.md b/packages/client/ui-chat/README.zh.md
+index 4dd06a16b..f7950e0f8 100644
+--- a/packages/client/ui-chat/README.zh.md
++++ b/packages/client/ui-chat/README.zh.md
+@@ -14,6 +14,7 @@ kind: "package-reference"
+ 
+ ## 目录
+ 
++- [分支操作扩展点](#branch-action-extension)
+ - [系统提示词行](#system-prompt-row)
+ - [轮次 token 用量](#turn-token-usage)
+ - [轮次过程折叠](#turn-process-folding)
+@@ -24,6 +25,13 @@ kind: "package-reference"
+ 
+ -----
+ 
++<a id="branch-action-extension"></a>
++## 分支操作扩展点
++
++可选的 selector 路由 chain slot `conversation.chat.branch-action` 会在某项贡献接受当前 Session 时替换内置的已完成轮次分支控件。owner 会提供 `sessionId`、收尾 `seq` 与 `unavailable` 标记；被选中的占用方负责标签、无障碍和操作语义。所有贡献都拒绝时，标准的**在新对话中分支**操作及其行为保持不变。
++
++-----
++
+ <a id="system-prompt-row"></a>
+ ## 系统提示词行
+ 
+diff --git a/packages/client/ui-chat/src/client/chat/TurnTailNodeView.tsx b/packages/client/ui-chat/src/client/chat/TurnTailNodeView.tsx
+index 36c76b7c2..96284eab8 100644
+--- a/packages/client/ui-chat/src/client/chat/TurnTailNodeView.tsx
++++ b/packages/client/ui-chat/src/client/chat/TurnTailNodeView.tsx
+@@ -7,11 +7,13 @@ import { assistantText } from './turn-assistant.ts'
+ import css from './TurnTailNodeView.module.css'
+ 
+ type TurnTailNodeViewProps = ChatNodeViewProps<'turn-tail'>
+-  & PropsRenderSlots<'conversation.chat.turnTail' | 'conversation.chat.assistant-actions'>
++  & PropsRenderSlots<
++    'conversation.chat.turnTail' | 'conversation.chat.assistant-actions' | 'conversation.chat.branch-action'
++  >
+ 
+ /** Turn-local actions and feature tail over the Location index, independent of Assistant placement. */
+ export const TurnTailNodeView = memo(function TurnTailNodeView({
+-  node, openFile, forkAt, renderSlot, renderSlotChain, t, useChat,
++  node, openFile, forkAt, renderSlot, renderSlotChain, sessionId, t, useChat,
+ }: TurnTailNodeViewProps) {
+   const data = node.data
+   const hasLaterChatNode = useChat(snapshot =>
+@@ -34,6 +36,12 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
+   const assistantActions = messageId === undefined
+     ? null
+     : renderSlot('conversation.chat.assistant-actions', { messageId })
++  const branchUnavailable = data.branchUnavailable || hasLaterChatNode
++  const branchAction = renderSlotChain('conversation.chat.branch-action', {
++    sessionId,
++    seq: closing.finalNode.seq,
++    unavailable: branchUnavailable,
++  })
+   return (
+     <div
+       className={css.root}
+@@ -45,10 +53,10 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
+         text={assistantText(closing.blocks)}
+         time={closing.time}
+         clock="end"
+-        onBranch={() => { forkAt(closing.finalNode.seq) }}
+-        branchUnavailable={data.branchUnavailable || hasLaterChatNode}
++        onBranch={branchAction === null ? () => { forkAt(closing.finalNode.seq) } : undefined}
++        branchUnavailable={branchUnavailable}
+         className={css.actions}
+-        extraActions={assistantActions}
++        extraActions={<>{assistantActions}{branchAction}</>}
+         usageAction={(
+           <>
+             {data.tokenUsage !== undefined && <TurnUsagePanel usage={data.tokenUsage} t={t} />}
+diff --git a/packages/client/ui-chat/src/client/chat/register-node-renderers.ts b/packages/client/ui-chat/src/client/chat/register-node-renderers.ts
+index e58ec4a9a..559ced7e6 100644
+--- a/packages/client/ui-chat/src/client/chat/register-node-renderers.ts
++++ b/packages/client/ui-chat/src/client/chat/register-node-renderers.ts
+@@ -50,6 +50,7 @@ export function registerChatNodeRenderers(ctx: Context): void {
+     children: {
+       'conversation.chat.turnTail': { kind: 'chain', scope: 'session' },
+       'conversation.chat.assistant-actions': { kind: 'list', scope: 'session' },
++      'conversation.chat.branch-action': { kind: 'chain', scope: 'session' },
+     },
+   }, TurnTailNodeView))
+   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
+diff --git a/packages/client/ui-chat/src/client/contract/slots.ts b/packages/client/ui-chat/src/client/contract/slots.ts
+index b5c3a45b9..10a50e12e 100644
+--- a/packages/client/ui-chat/src/client/contract/slots.ts
++++ b/packages/client/ui-chat/src/client/contract/slots.ts
+@@ -48,6 +48,16 @@ export interface AssistantActionOwnerProps {
+   messageId: MessageId
+ }
+ 
++/** Owner currency of the completed-Turn branch action replacement. */
++export interface BranchActionOwnerProps {
++  /** Session whose completed Turn owns the action. */
++  sessionId: SessionId
++  /** Closing durable sequence used by the shipped fork action. */
++  seq: number
++  /** The transcript tail cannot be branched at this location. */
++  unavailable: boolean
++}
++
+ /** Optional prose file-mention provider consumed by Chat. */
+ export interface ChatFileMentions {
+   /**
+@@ -211,5 +221,10 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
+      * that entry. With no entries, the standard action row remains unchanged.
+      */
+     'conversation.chat.assistant-actions': { kind: 'list'; scope: 'session'; owner: AssistantActionOwnerProps }
++    /**
++     * Optional replacement for the completed-Turn branch control. An occupied
++     * seat suppresses the shipped "branch in new conversation" button.
++     */
++    'conversation.chat.branch-action': { kind: 'chain'; scope: 'session'; owner: BranchActionOwnerProps }
+   }
+ }
+diff --git a/packages/client/ui-chat/src/client/index.ts b/packages/client/ui-chat/src/client/index.ts
+index 450ce00fc..44e08e387 100644
+--- a/packages/client/ui-chat/src/client/index.ts
++++ b/packages/client/ui-chat/src/client/index.ts
+@@ -31,7 +31,7 @@ export type { ChatStoreState, ToolCallId, TurnProcessViewEntry } from './contrac
+ export type { TranscriptViewRowInjected, TranscriptViewRowProps } from './settings/TranscriptViewRow.tsx'
+ export type { TranscriptViewMode } from '../chat-settings.ts'
+ export type {
+-  AssistantActionOwnerProps, ChatFileMentions, ChatNodeOwnerProps, ChatNodeTurnDataInjected,
++  AssistantActionOwnerProps, BranchActionOwnerProps, ChatFileMentions, ChatNodeOwnerProps, ChatNodeTurnDataInjected,
+   ChatNodeViewProps, ChatScrollPosition, ChatStore, ChatViewInjected, ChatViewSlotProps,
+   CommandRowOwnerProps, CommandRowProps, MessageImagesProps, OpenFileOptions,
+   TurnProcessOwnerProps, TurnTailOwnerProps, UseChat, UseChatNodeTurnData,
+diff --git a/packages/client/ui-chat/tests/chat-view.client.spec.tsx b/packages/client/ui-chat/tests/chat-view.client.spec.tsx
+index 5e9033bdd..d1886ec86 100644
+--- a/packages/client/ui-chat/tests/chat-view.client.spec.tsx
++++ b/packages/client/ui-chat/tests/chat-view.client.spec.tsx
+@@ -275,7 +275,13 @@ function makeHarness(
+   }> = []
+   const renderCommandSlot = ((_key: string, _owner: object, opts?: { fallback?: React.ReactNode }) =>
+     opts?.fallback ?? null) as unknown as React.ComponentProps<typeof CommandNodeView>['renderSlot']
+-  const renderTurnTail = ((_key: string, _owner: object) => null) as unknown as
++  let branchAction: React.ReactNode = null
++  const branchOwners: object[] = []
++  const renderTurnTail = ((key: string, owner: object) => {
++    if (key !== 'conversation.chat.branch-action') return null
++    branchOwners.push(owner)
++    return branchAction
++  }) as unknown as
+     React.ComponentProps<typeof TurnTailNodeView>['renderSlotChain']
+   const renderTurnTailSlot = (() => null) as unknown as
+     React.ComponentProps<typeof TurnTailNodeView>['renderSlot']
+@@ -427,7 +433,8 @@ function makeHarness(
+     set, setSession: session.set, setChat: chatSource.set, ChatView, props,
+     openFile, loadOlder, loadThrough, openView,
+     setOutline: (value: unknown) => { outlineValue = value },
+-    chatScroll, forkAt, toolOwners,
++    chatScroll, forkAt, toolOwners, branchOwners,
++    setBranchAction: (node: React.ReactNode) => { branchAction = node },
+     setTranscriptView: (mode: TranscriptViewMode) => { transcriptView.set(mode) },
+     setNodeRenderer: (renderer: React.ComponentProps<typeof ChatNodeSeat>['renderSlot']) => {
+       nodeSlotOverride = renderer
+@@ -1963,6 +1970,22 @@ describe('ChatView', () => {
+     expect(h.forkAt.mock.calls).toEqual([[2]])
+   })
+ 
++  it('lets a branch-action occupant replace the shipped fork control', () => {
++    const exported = vi.fn()
++    const h = makeHarness({
++      nodes: [user(1, 'question'), assistant(2, 'answer')],
++      turnEnds: new Map([[1, 3]]),
++    })
++    h.setBranchAction(<button type="button" onClick={exported}>导出为普通 DSH 对话</button>)
++    const view = render(<h.ChatView {...h.props} />)
++
++    expect(view.queryByRole('button', { name: '在新对话中分支' })).toBeNull()
++    fireEvent.click(view.getByRole('button', { name: '导出为普通 DSH 对话' }))
++    expect(exported).toHaveBeenCalledOnce()
++    expect(h.forkAt).not.toHaveBeenCalled()
++    expect(h.branchOwners).toContainEqual({ sessionId: SID, seq: 2, unavailable: false })
++  })
++
+   it('disables fork when the indexed Turn has a later steering Node', () => {
+     const base = chatSnapshotFixture({
+       nodes: [user(1, 'question'), assistant(2, 'answer')],
+diff --git a/packages/client/ui-conversation/README.i18n.yaml b/packages/client/ui-conversation/README.i18n.yaml
+index 56e93e77a..80341930a 100644
+--- a/packages/client/ui-conversation/README.i18n.yaml
++++ b/packages/client/ui-conversation/README.i18n.yaml
+@@ -2,5 +2,5 @@
+ # side as of the last confirmed-consistent state. Both languages carry equal authority;
+ # after editing either side, bring the other along and re-record with:
+ #   pnpm run verify-translation-pairing --write packages/client/ui-conversation/README.md
+-README.md: 7d5f370644f90f57ce1c27c59becf47c4cf2e684
+-README.zh.md: e7c5204b763aad92dc057d122537d592952afcd5
++README.md: 6da6a7080073974bf936af15a362191377cc73c0
++README.zh.md: 271547d27af51fd61188c657f2c7b61e32a67473
+diff --git a/packages/client/ui-conversation/README.md b/packages/client/ui-conversation/README.md
+index 7d5f37064..6da6a7080 100644
+--- a/packages/client/ui-conversation/README.md
++++ b/packages/client/ui-conversation/README.md
+@@ -52,6 +52,8 @@ Queued submission echoes show “Sending…” beside disabled edit, remove, and
+ 
+ Disabled Send and Stop buttons suppress their tooltips, including a Stop button that becomes a disabled Send button when the turn ends. While a normal composer is running, its primary pointer action remains Stop when the draft is empty or input is unavailable. Actionable text or attachments switch the same seat to Send; clearing or successfully submitting the draft restores Stop. The busy-Enter setting selects the Queue or Steer delivery for ordinary Sessions and continuable children, and the running Send button delivers through the same mode plain Enter resolves to; while it is enabled (no upload pending) over a plain message draft its label names that mode (Queue message or Steer message), so the setting governs Enter and the button together while Cmd/Ctrl+Enter still uses the other mode, and idle sessions, empty drafts, and `/` command lines keep the plain Send label ([decision](../../../.agents/notes/implemented/bug-fix/2026-09-04-busy-send-button-follows-enter-setting.md)). Their QueueDock rows share Edit, Remove, and Steer, and an empty draft shares the steer-all chord. One-shot children remain read-only. Plan mode and active goals do not change attachment intake. Continuable children keep separate Send and Stop actions but expose no paperclip, paste, or drop intake; if their parent is offline, Send and the composer gestures lock while QueueDock controls for the live inbox remain available ([decisions](../../../.agents/notes/archived/bug-fix/2026-08-20-running-draft-primary-send.md), [inbox controls](../../../.agents/notes/implemented/feature/2026-08-27-continuable-subagent-human-inbox-control.md)).
+ 
++Ordinary composer submissions resolve their destination through `ctx.conversationSubmitTargets.register(id, resolver)`. Resolvers run in registration order; the first returned Session id wins, while no claim preserves the viewed source Session. A resolver may asynchronously create or open a destination before returning it, but the destination must already have a Session binding. Rejection aborts delivery and follows the normal failed-submission draft restoration. Slash-command submissions bypass this registry and keep their existing source-Session semantics.
++
+ <a id="temporary-composer-entries"></a>
+ ## Temporary composer entries
+ 
+diff --git a/packages/client/ui-conversation/README.zh.md b/packages/client/ui-conversation/README.zh.md
+index e7c5204b7..271547d27 100644
+--- a/packages/client/ui-conversation/README.zh.md
++++ b/packages/client/ui-conversation/README.zh.md
+@@ -52,6 +52,8 @@ Session 首次绑定或缓存的 Session 成为 current 时，shell 会在渲染
+ 
+ Send 和 Stop 按钮禁用时不显示提示气泡，轮次结束后由 Stop 切换成禁用 Send 的按钮也遵循此规则。普通 composer 运行时，如果草稿为空或输入不可用，主指针操作保持为 Stop。可提交的文字或附件会把同一位置切换为 Send；清空或成功提交草稿后恢复 Stop。繁忙态 Enter 设置为普通 Session 与可继续 child 选择 Queue 或 Steer 投递，运行中的 Send 按钮按 plain Enter 解析出的同一模式投递；当它在普通消息草稿上可用（没有待上传文件）时，其标签以该模式命名（排队发送或插话发送），因此该设置同时约束 Enter 与按钮，而 Cmd/Ctrl+Enter 仍使用另一模式；空闲会话、空草稿与 `/` 命令行保留普通的 Send 标签（[决策](../../../.agents/notes/implemented/bug-fix/2026-09-04-busy-send-button-follows-enter-setting.zh.md)）。它们的 QueueDock 行共享 Edit、Remove 与 Steer，空草稿也共享 steer-all 组合键。One-shot child 继续只读。Plan Mode 与 active goal 不改变附件入口。可继续 child 保留独立的 Send 与 Stop 操作，但不提供回形针、粘贴或拖放入口；parent 离线时，Send 与 composer 手势锁定，但在线 inbox 的 QueueDock 控制仍可使用（[决策](../../../.agents/notes/archived/bug-fix/2026-08-20-running-draft-primary-send.md)、[inbox 控制](../../../.agents/notes/implemented/feature/2026-08-27-continuable-subagent-human-inbox-control.zh.md)）。
+ 
++普通 composer 提交通过 `ctx.conversationSubmitTargets.register(id, resolver)` 解析目标。resolver 按注册顺序运行，首个返回的 Session id 生效；无人认领时仍发送到当前查看的源 Session。resolver 可以在返回前异步创建或打开目标，但目标必须已经具备 Session binding。resolver 拒绝会中止发送，并沿用普通发送失败时的草稿恢复。斜杠命令提交绕过该 registry，保留既有的源 Session 语义。
++
+ <a id="temporary-composer-entries"></a>
+ ## 临时 composer entry
+ 
+diff --git a/packages/client/ui-conversation/src/client/apply.ts b/packages/client/ui-conversation/src/client/apply.ts
+index 7eba82cfc..ed5a2bdff 100644
+--- a/packages/client/ui-conversation/src/client/apply.ts
++++ b/packages/client/ui-conversation/src/client/apply.ts
+@@ -23,6 +23,7 @@ import type { IConversation } from './service.ts'
+ import { ComposerBlockRegistry } from './input/blocks.ts'
+ import type { ComposerBlock } from './contract/composer-blocks.ts'
+ import { InputHub } from './input/hub.ts'
++import { ComposerSubmitTargetRegistry } from './input/submit-targets.ts'
+ import { ComposerSubmissionPolicy } from './input/submission-policy.ts'
+ import { queueDockEntry } from './queue/QueueDock.tsx'
+ import { EnterBehaviorRow } from './settings/EnterBehaviorRow.tsx'
+@@ -194,7 +195,10 @@ export function apply(ctx: Context, config: Config = Config({})): void {
+     }
+   }, 'ui-conversation: View selection')
+ 
+-  const inputHub = new InputHub(ctx, t)
++  const submitTargets = new ComposerSubmitTargetRegistry(ctx)
++  const disposeSubmitTargets = ctx.reflect.provide('conversationSubmitTargets', submitTargets)
++  ctx.effect(() => () => { void disposeSubmitTargets() }, 'ui-conversation: submit target registry')
++  const inputHub = new InputHub(ctx, t, submitTargets)
+   const composerBlocks = new ComposerBlockRegistry()
+ 
+   // Conversation assembly and input share the Session binding lifecycle. The
+diff --git a/packages/client/ui-conversation/src/client/index.ts b/packages/client/ui-conversation/src/client/index.ts
+index 52c801ae4..8e56f1e38 100644
+--- a/packages/client/ui-conversation/src/client/index.ts
++++ b/packages/client/ui-conversation/src/client/index.ts
+@@ -47,6 +47,10 @@ export { ConversationEventRegistry } from './conversation/event-registry.ts'
+ export { ConversationLocationIndex } from './conversation/location-index.ts'
+ export type { ConversationLocationDataChange } from './conversation/location-index.ts'
+ export { ConversationViewRegistry } from './conversation/view-registry.ts'
++export { ComposerSubmitTargetRegistry } from './input/submit-targets.ts'
++export type {
++  ComposerSubmitTargetRequest, ComposerSubmitTargetResolver,
++} from './input/submit-targets.ts'
+ 
+ export type { ConversationKey } from './locales.ts'
+ export type {
+@@ -75,5 +79,7 @@ declare module '@deepseek-ai/cordis' {
+     conversation: import('./service.ts').IConversation
+     /** Target-neutral Conversation registries and per-Session assembly. */
+     uiConversation: import('./conversation/assembly.ts').UiConversation
++    /** Ordered destination resolvers for ordinary composer submissions. */
++    conversationSubmitTargets: import('./input/submit-targets.ts').ComposerSubmitTargetRegistry
+   }
+ }
+diff --git a/packages/client/ui-conversation/src/client/input/hub.ts b/packages/client/ui-conversation/src/client/input/hub.ts
+index f255877dd..432ae78a1 100644
+--- a/packages/client/ui-conversation/src/client/input/hub.ts
++++ b/packages/client/ui-conversation/src/client/input/hub.ts
+@@ -21,6 +21,7 @@ import type {
+ import type { InputSubmitMode } from '../contract/composer-submission.ts'
+ import type { PopupDismissFace } from './facade.ts'
+ import { SessionInputShell } from './facade.ts'
++import type { ComposerSubmitTargetRegistry } from './submit-targets.ts'
+ 
+ /** Structural command face for per-session popup resolution. */
+ interface CommandFace {
+@@ -57,6 +58,7 @@ export class InputHub implements SessionInputResolver {
+   constructor(
+     private readonly rootCtx: Context,
+     private readonly t: TranslateNS<'conversation'>,
++    private readonly submitTargets: ComposerSubmitTargetRegistry,
+   ) {}
+ 
+   /**
+@@ -175,15 +177,26 @@ export class InputHub implements SessionInputResolver {
+    * exactly one path; a failed first prompt is an ordinary prompt failure
+    * (banner via promptError, draft restored only while untouched).
+    */
+-  private sink(
++  private async sink(
+     session: SessionFace,
+     text: string,
+     attachmentIds: readonly DraftAttachmentId[],
+     mode: InputSubmitMode,
+     signal: AbortSignal,
+   ): Promise<SubmitOutcome> {
+-    if (text === '' && attachmentIds.length === 0) return Promise.resolve({ kind: 'success' })
+-    return this.conversation().sendSession(session, text, attachmentIds, mode, signal)
++    if (text === '' && attachmentIds.length === 0) return { kind: 'success' }
++    const targetId = await this.submitTargets.resolve({
++      sourceSessionId: session.sessionId,
++      text,
++      attachmentIds,
++      mode,
++      signal,
++    })
++    const target = this.sessions().binding(targetId)?.session
++    if (target === undefined) {
++      throw new Error(`conversation.input: submit target "${targetId}" resolved no binding`)
++    }
++    return this.conversation().sendSession(target, text, attachmentIds, mode, signal)
+   }
+ 
+   /**
+diff --git a/packages/client/ui-conversation/tests/service-orchestration.client.spec.ts b/packages/client/ui-conversation/tests/service-orchestration.client.spec.ts
+index 5e0521f0d..d3ce50fd4 100644
+--- a/packages/client/ui-conversation/tests/service-orchestration.client.spec.ts
++++ b/packages/client/ui-conversation/tests/service-orchestration.client.spec.ts
+@@ -12,6 +12,7 @@ import type {
+ import type { SessionId } from '@deepseek-ai/dsh-session/types'
+ import { ComposerBlockRegistry } from '../src/client/input/blocks.ts'
+ import { InputHub } from '../src/client/input/hub.ts'
++import { ComposerSubmitTargetRegistry } from '../src/client/input/submit-targets.ts'
+ import { ConversationController } from '../src/client/service.ts'
+ import { zh } from '../src/client/locales.ts'
+ 
+@@ -37,7 +38,12 @@ async function bench(maxConcurrentFileUploads = 2) {
+   })
+   // config.input is required (the apply shares its hub with the inject
+   // factories); the bench passes its own instance explicitly.
+-  const hub = new InputHub(runtime.ctx, makeTranslate(zh, {}))
++  const submitTargets = new ComposerSubmitTargetRegistry(runtime.ctx)
++  const hub = new InputHub(
++    runtime.ctx,
++    makeTranslate(zh, {}),
++    submitTargets,
++  )
+   const fiber = runtime.ctx.plugin(ConversationController, {
+     input: hub,
+     blocks: new ComposerBlockRegistry(),
+@@ -47,10 +53,37 @@ async function bench(maxConcurrentFileUploads = 2) {
+   const root = runtime.ctx.get('conversation') as ConversationController
+   const scoped = runtime.sessions.scope('s1')!.get('conversation') as ConversationController
+   const shell = hub.shellFor(runtime.sessions.binding('s1')!)
+-  return { runtime, fiber, root, scoped, hub, shell, prompt, updateQueue, cancel, loadOlder }
++  return { runtime, fiber, root, scoped, hub, shell, submitTargets, prompt, updateQueue, cancel, loadOlder }
+ }
+ 
+ describe('ConversationController', () => {
++  it('routes a default composer submission to a resolved Session', async () => {
++    const b = await bench()
++    const childPrompt = vi.fn(() => Promise.resolve({
++      ok: true as const,
++      value: { accepted: true as const },
++    }))
++    await b.runtime.sessions.add({
++      id: 'child',
++      session: {
++        prompt: childPrompt,
++        updateQueue: vi.fn(),
++        cancel: vi.fn(),
++        loadOlder: vi.fn(),
++      },
++    })
++    b.submitTargets.register('test-route', request => request.sourceSessionId === 's1'
++      ? 'child' as SessionId
++      : undefined)
++
++    b.shell.setDraft('branch question')
++    b.shell.submit('queue')
++
++    expect(b.prompt).not.toHaveBeenCalled()
++    await vi.waitFor(() => { expect(childPrompt).toHaveBeenCalled() })
++    await b.runtime.dispose()
++  })
++
+   it('routes operations through the public Session binding', async () => {
+     const b = await bench()
+     await b.scoped.send('hello')
+@@ -452,7 +485,7 @@ describe('ConversationController', () => {
+     // No Client Sessions service at all: a bare context lacks the assembled controller.
+     const bare = new Context()
+     await bare.plugin(ConversationController, {
+-      input: new InputHub(bare, makeTranslate(zh, {})),
++      input: new InputHub(bare, makeTranslate(zh, {}), new ComposerSubmitTargetRegistry(bare)),
+       blocks: new ComposerBlockRegistry(),
+       maxConcurrentFileUploads: 2,
+     }).await()
+diff --git a/packages/client/ui-sidebar-right/src/client/service.ts b/packages/client/ui-sidebar-right/src/client/service.ts
+index e80a291a4..a350f5728 100644
+--- a/packages/client/ui-sidebar-right/src/client/service.ts
++++ b/packages/client/ui-sidebar-right/src/client/service.ts
+@@ -54,6 +54,12 @@ interface Adoption {
+   readonly unsubscribe: () => void
+ }
+ 
++/** A page open held until the target Session's surface store is first minted. */
++interface PreparedTabOpen {
++  readonly kind: string
++  readonly options: SidebarRightOpenTabOptions
++}
++
+ /**
+  * Create the public controller and the plugin-private store adoption callback.
+  * Adoption subscribes without reconciling; the first store commit creates occurrences.
+@@ -77,6 +83,7 @@ export function createSidebarRightController(tabs: SidebarRightTabRegistry, pin:
+       }
+       const adoption: Adoption = { store, unsubscribe: store.subscribe(sync) }
+       adopted.set(sessionId, adoption)
++      controller.flushPreparedTabIn(sessionId, store.actions)
+       return () => {
+         adoption.unsubscribe()
+         if (adopted.get(sessionId) === adoption) adopted.delete(sessionId)
+@@ -156,6 +163,14 @@ export interface ISidebarRight {
+    * @param options - placement and that kind's navigation parameters.
+    */
+   openTab<K extends string>(kind: K, options?: SidebarRightOpenTabOptions<K>): void
++  /**
++   * Ensure a page is already open when another Session first mounts its
++   * right-Sidebar surface. If that surface exists now, open it immediately.
++   * @param sessionId - Session whose first visible frame must contain the page.
++   * @param kind - page type to prepare.
++   * @param options - placement and navigation parameters for that page.
++   */
++  prepareTabIn<K extends string>(sessionId: SessionId, kind: K, options?: SidebarRightOpenTabOptions<K>): void
+   /**
+    * Close one tab of the mounted session; the sole docked guide remains open.
+    * @param tabId - the tab to close.
+@@ -203,6 +218,7 @@ export interface ISidebarRight {
+ /** Cross-plugin right-Sidebar face (ctx.sidebarRight). */
+ export class SidebarRightController implements ISidebarRight {
+   private binding: SidebarRightBinding | undefined
++  private readonly preparedTabs = new Map<SessionId, PreparedTabOpen>()
+ 
+   /**
+    * The Tab domain this controller navigates into; synced from each adopted
+@@ -259,6 +275,35 @@ export class SidebarRightController implements ISidebarRight {
+     this.placeTab(sessionId, actions, kind, options)
+   }
+ 
++  /**
++   * Open a page before a target Session becomes visible. Session-scoped stores
++   * are minted lazily, so a request for an unseen Session is retained and
++   * committed synchronously during adoption, before its first render.
++   */
++  prepareTabIn<K extends string>(
++    sessionId: SessionId,
++    kind: K,
++    options: SidebarRightOpenTabOptions<K> = {},
++  ): void {
++    if (this.tabs.get(kind) === undefined) {
++      throw new Error(`sidebarRight: no tab type is registered as "${kind}"`)
++    }
++    const actions = this.actionsFor(sessionId)
++    if (actions !== undefined) {
++      this.placeTab(sessionId, actions, kind, options)
++      return
++    }
++    this.preparedTabs.set(sessionId, { kind, options })
++  }
++
++  /** Commit one deferred page open as soon as the Session store is adopted. */
++  flushPreparedTabIn(sessionId: SessionId, actions: SurfaceActions): void {
++    const prepared = this.preparedTabs.get(sessionId)
++    if (prepared === undefined) return
++    this.preparedTabs.delete(sessionId)
++    this.placeTab(sessionId, actions, prepared.kind, prepared.options)
++  }
++
+   /**
+    * Open a resource in one session, for a tab's own action; nothing happens
+    * for a session whose store was never adopted or whose adoption was released.
+diff --git a/packages/client/ui-sidebar-right/tests/service.client.spec.ts b/packages/client/ui-sidebar-right/tests/service.client.spec.ts
+index dc4b16d5c..c66670047 100644
+--- a/packages/client/ui-sidebar-right/tests/service.client.spec.ts
++++ b/packages/client/ui-sidebar-right/tests/service.client.spec.ts
+@@ -544,6 +544,36 @@ describe('SidebarRightController — a tab\'s own actions', () => {
+   })
+ })
+ 
++describe('SidebarRightController — prepared Session navigation', () => {
++  const OTHER = 's-prepared' as SessionId
++
++  it('adopts a first-time Session with its requested page already expanded', () => {
++    const { controller, adopt } = harness()
++    controller.prepareTabIn(OTHER, 'guide')
++
++    const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'seed' })).create(OTHER)
++    expect(instance.getSnapshot().bySession[OTHER]).toBeUndefined()
++
++    const release = adopt(OTHER, instance)
++    const surface = instance.getSnapshot().bySession[OTHER]
++    expect(surface?.layout.expanded).toBe(true)
++    expect(Object.values(surface?.layout.tabs ?? {})).toEqual([
++      expect.objectContaining({ kind: 'guide', title: 'tab.guide.title' }),
++    ])
++    release()
++  })
++
++  it('opens immediately when the target Session store already exists', () => {
++    const { controller, adopt } = harness()
++    const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'seed' })).create(OTHER)
++    const release = adopt(OTHER, instance)
++
++    controller.prepareTabIn(OTHER, 'guide')
++    expect(instance.getSnapshot().bySession[OTHER]?.layout.expanded).toBe(true)
++    release()
++  })
++})
++
+ describe('SidebarRightController — the readable slice', () => {
+   it('answers for the no-session case rather than throwing', () => {
+     const { controller } = harness()
+diff --git a/packages/client/ui-workspace/README.i18n.yaml b/packages/client/ui-workspace/README.i18n.yaml
+index a79ee51c2..432d0412a 100644
+--- a/packages/client/ui-workspace/README.i18n.yaml
++++ b/packages/client/ui-workspace/README.i18n.yaml
+@@ -2,5 +2,5 @@
+ # side as of the last confirmed-consistent state. Both languages carry equal authority;
+ # after editing either side, bring the other along and re-record with:
+ #   pnpm run verify-translation-pairing --write packages/client/ui-workspace/README.md
+-README.md: 857b38c2ca08ca4e9078d8f9dfcfe8462be50722
+-README.zh.md: cf6f2d273f00add793cc5ac588db968c22007256
++README.md: 714e779356bc4c5fafc067497a0d2c96e136a9ed
++README.zh.md: 58464f07b14592c2e568e839abc7459f93344f3a
+diff --git a/packages/client/ui-workspace/README.md b/packages/client/ui-workspace/README.md
+index 857b38c2c..714e77935 100644
+--- a/packages/client/ui-workspace/README.md
++++ b/packages/client/ui-workspace/README.md
+@@ -69,6 +69,8 @@ Each registration declares a **directory-flow child hole** (`single` kind: `conv
+ 
+ Once the Workspace list baseline is ready, browser-persisted expansion and Session-order records retain only current Workspace ids plus Ungrouped and the flat-list account. Real Workspaces initialize from `WorkspaceView.sessionIds`, while Ungrouped and the cross-Workspace flat list initialize from recency. The shared sidebar projection hides rows whose durable Session summary has `origin: 'subagent'`, and each visible ordinary row inherits the blue activity indicator while any descendant reached through uninterrupted subagent-origin lineage is running. The same pure derivation reads the Schedule key from list projection values for grouped, flat, and search nodes; the package uses only the type-only `@deepseek-ai/dsh-schedule/client` dependency and does not import the Schedule runtime or `ui-schedule`.
+ 
++Browser-only Session presentation can be composed through `ctx.workspaceSessionPresentation.register(id, projector)`. Projectors run in registration order over `SessionListState` and affect grouped, flat, search, blank-session, and current-selection rendering without mutating the Host Session list or navigation state. A projector must stay pure and cheap; when it removes the raw current Session, it must expose a visible alias as `current` or clear that selection in the projected value.
++
+ ### Hover cards
+ 
+ Workspace and Session hover cards copy the value their row clips: activating a Workspace card writes its full directory path, while activating a non-blank Session card writes its full display title. A provisional blank New Session card remains read-only because its localized label is a placeholder rather than session content.
+diff --git a/packages/client/ui-workspace/README.zh.md b/packages/client/ui-workspace/README.zh.md
+index cf6f2d273..58464f07b 100644
+--- a/packages/client/ui-workspace/README.zh.md
++++ b/packages/client/ui-workspace/README.zh.md
+@@ -69,6 +69,8 @@ Session 行渲染运行时的实时 `pendingInteraction` 分类：审批显示**
+ 
+ Workspace 列表基线就绪后，浏览器持久化的展开状态与 Session 顺序记录只保留当前 Workspace id、Ungrouped 与单列表记账。真实 Workspace 从 `WorkspaceView.sessionIds` 初始化，Ungrouped 与跨 Workspace 单列表从最近更新时间顺序初始化。共享侧边栏投影会隐藏持久化 Session 摘要中带有 `origin: 'subagent'` 的行；每个可见普通行都会在经不间断的 subagent 谱系可达的任一后代运行时继承蓝色活动指示器。同一份纯派生还会为分组、平铺与搜索节点读取列表 projection value 中的 Schedule key；本包只使用纯类型依赖 `@deepseek-ai/dsh-schedule/client`，不会导入 Schedule runtime 或 `ui-schedule`。
+ 
++浏览器专用的 Session 展示可通过 `ctx.workspaceSessionPresentation.register(id, projector)` 组合。projector 按注册顺序处理 `SessionListState`，影响分组、平铺、搜索、空白会话与当前选择的渲染，但不会修改 Host Session 列表或导航状态。projector 必须保持纯净且开销低；若移除了原始当前 Session，就必须在投影值中把 `current` 指向一个可见别名，或清除该选择。
++
+ ### 悬浮卡片
+ 
+ Workspace 与 Session 悬浮卡片会复制对应行被截断的值：激活 Workspace 卡片会写入其完整目录路径，激活非空白 Session 卡片则会写入其完整显示标题。临时的空白「新会话」卡片保持只读，因为其本地化标签是占位文案，并非会话内容。
+diff --git a/packages/client/ui-workspace/src/client/contract/slots.ts b/packages/client/ui-workspace/src/client/contract/slots.ts
+index df17251c3..cac025958 100644
+--- a/packages/client/ui-workspace/src/client/contract/slots.ts
++++ b/packages/client/ui-workspace/src/client/contract/slots.ts
+@@ -27,7 +27,7 @@ import type { HostObservable, PropsHooks, PropsLocale, PropsRenderSlots, PropsRu
+ // runtime shares below.
+ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+-import type { SessionSearchResultItem } from '@deepseek-ai/dsh-api-session-controller/client'
++import type { SessionListState, SessionSearchResultItem } from '@deepseek-ai/dsh-api-session-controller/client'
+ import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
+ import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
+ import type { SessionId } from '@deepseek-ai/dsh-session/types'
+@@ -115,6 +115,8 @@ export type WorkspaceBrowserInjected = {
+   ) => Promise<{ items: readonly SessionSearchResultItem[]; hasMore: boolean }>
+   /** Maximum number of merged rows rendered for one search. */
+   searchResultLimit: number
++  /** Project the Host Session list for Workspace-browser rows and selection only. */
++  presentSessions: (list: SessionListState) => SessionListState
+   /** Rename a Session (explicit user title; resolves on host acceptance). */
+   renameSession: (sessionId: SessionId, title: string) => Promise<void>
+   /** Fork a Session at its last completed turn and open the child. */
+diff --git a/packages/client/ui-workspace/src/client/index.ts b/packages/client/ui-workspace/src/client/index.ts
+index 9204fe777..fa2b6ed91 100644
+--- a/packages/client/ui-workspace/src/client/index.ts
++++ b/packages/client/ui-workspace/src/client/index.ts
+@@ -25,6 +25,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+ import type { WorkspaceBrowserInjected, WorkspacePickerInjected } from './contract/slots.ts'
+ import { UiWorkspaceService } from './navigation.ts'
++import { WorkspaceSessionPresentationRegistry } from './session-presentation.ts'
+ import { createWorkspaceViewStore } from './stores.ts'
+ import { WorkspaceBrowser } from './rows/WorkspaceBrowser.tsx'
+ import { WorkspacePicker } from './WorkspacePicker.tsx'
+@@ -36,6 +37,15 @@ export type {
+   WorkspaceBrowserInjected, WorkspaceBrowserProps, WorkspacePickerInjected, WorkspacePickerProps,
+ } from './contract/slots.ts'
+ export type { WorkspaceKey } from './locales.ts'
++export { WorkspaceSessionPresentationRegistry } from './session-presentation.ts'
++export type { WorkspaceSessionProjector } from './session-presentation.ts'
++
++declare module '@deepseek-ai/cordis' {
++  interface Context {
++    /** Workspace-browser-only Session list projections. */
++    workspaceSessionPresentation: WorkspaceSessionPresentationRegistry
++  }
++}
+ 
+ declare module '@deepseek-ai/dsh-client-ui-slots' {
+   interface GlobalStandardProps {
+@@ -75,6 +85,9 @@ export function apply(ctx: Context): void {
+   const workspaces = ctx.get('workspaces') as IWorkspaces
+   const uiWorkspace = new UiWorkspaceService(
+     ctx, ctx.remote.directoryPicker, workspaces, sessions)
++  const sessionPresentation = new WorkspaceSessionPresentationRegistry(ctx)
++  const disposeSessionPresentation = ctx.reflect.provide('workspaceSessionPresentation', sessionPresentation)
++  ctx.effect(() => () => { void disposeSessionPresentation() }, 'ui-workspace: session presentation registry')
+   ctx.slots.provideRoot({ hooks: { workspaces: workspaces.list } })
+   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-workspace: dictionaries')
+ 
+@@ -106,6 +119,7 @@ export function apply(ctx: Context): void {
+     open: openSession,
+     searchSessions,
+     searchResultLimit: sessions.searchResultLimit,
++    presentSessions: list => sessionPresentation.project(list),
+     renameSession: async (sessionId, title) => {
+       // Row → session-face hop: rename is a per-session verb (ISession), not
+       // a list-service verb; the binding resolves any listed session.
+diff --git a/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx b/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
+index 585e9c876..3c5fd52d8 100644
+--- a/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
++++ b/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
+@@ -235,7 +235,7 @@ function workspaceGroupHalf(e: { clientY: number; currentTarget: HTMLElement }):
+ type SessionTreeProps = Pick<
+   WorkspaceBrowserProps,
+   'useSessions' | 'useSessionPendingInteraction' | 'startSession' | 'open' | 'forkSession'
+-  | 'insertWorkspaceBefore' | 'insertSessionBefore' | 't' | 'usePanelInfo'
++  | 'insertWorkspaceBefore' | 'insertSessionBefore' | 'presentSessions' | 't' | 'usePanelInfo'
+ > & {
+   /** Host account home for POSIX hover-path abbreviation. */
+   home?: string | undefined
+@@ -274,7 +274,7 @@ type SessionTreeProps = Pick<
+ 
+ /** The scrolling session tree; unmounting drops the sessions subscription and expand-all state. */
+ function SessionTree({
+-  useSessions, useSessionPendingInteraction, startSession, open, forkSession, workspaces, archivedSessionIds,
++  useSessions, useSessionPendingInteraction, startSession, open, forkSession, presentSessions, workspaces, archivedSessionIds,
+   workspaceReady, usePanelInfo,
+   onRenameRequest, onDeleteRequest, onSessionRename, onSessionArchive,
+   insertWorkspaceBefore, insertSessionBefore, orderBy,
+@@ -283,7 +283,8 @@ function SessionTree({
+   revealSessionId, onSessionRevealed,
+ }: SessionTreeProps) {
+   const panelActive = usePanelInfo(info => info.activePanelId !== null)
+-  const list = useSessions(s => s)
++  const sourceList = useSessions(s => s)
++  const list = useMemo(() => presentSessions(sourceList), [presentSessions, sourceList])
+   const pendingInteractions = useSessionPendingInteraction(s => s)
+   const current = panelActive ? undefined : list.current
+   const revealGroup = revealSessionId === undefined || !workspaceReady
+@@ -620,7 +621,7 @@ function SessionTree({
+ /** The flat "In one list" body: every session is one draggable top-level row. */
+ function FlatList({
+   useSessions, useSessionPendingInteraction, open, forkSession, onSessionRename, onSessionArchive,
+-  archivedSessionIds, usePanelInfo,
++  archivedSessionIds, usePanelInfo, presentSessions,
+   orderBy, sessionOrderByAccount, sessionUpdatedAtByAccount, syncSessionOrderAccount, setSessionOrder,
+   revealSessionId, onSessionRevealed, t,
+ }: Pick<
+@@ -632,6 +633,7 @@ function FlatList({
+   | 'onSessionRename'
+   | 'onSessionArchive'
+   | 'archivedSessionIds'
++  | 'presentSessions'
+   | 'usePanelInfo'
+   | 'orderBy'
+   | 'sessionOrderByAccount'
+@@ -643,7 +645,8 @@ function FlatList({
+   | 't'
+ >) {
+   const panelActive = usePanelInfo(info => info.activePanelId !== null)
+-  const list = useSessions(s => s)
++  const sourceList = useSessions(s => s)
++  const list = useMemo(() => presentSessions(sourceList), [presentSessions, sourceList])
+   const pendingInteractions = useSessionPendingInteraction(s => s)
+   const baseRows = useMemo(
+     () => deriveFlat(list, archivedSessionIds, pendingInteractions),
+@@ -766,8 +769,9 @@ function SearchResults({
+   remote,
+   resultLimit,
+   usePanelInfo,
++  presentSessions,
+   t,
+-}: Pick<SessionTreeProps, 'useSessions' | 'useSessionPendingInteraction' | 'open' | 't' | 'usePanelInfo'> & {
++}: Pick<SessionTreeProps, 'useSessions' | 'useSessionPendingInteraction' | 'open' | 'presentSessions' | 't' | 'usePanelInfo'> & {
+   workspaces: readonly WorkspaceView[]
+   archivedSessionIds: readonly SessionNode['id'][]
+   query: string
+@@ -775,7 +779,8 @@ function SearchResults({
+   resultLimit: number
+ }) {
+   const panelActive = usePanelInfo(info => info.activePanelId !== null)
+-  const list = useSessions(s => s)
++  const sourceList = useSessions(s => s)
++  const list = useMemo(() => presentSessions(sourceList), [presentSessions, sourceList])
+   const pendingInteractions = useSessionPendingInteraction(s => s)
+   const currentRemote = remote.query === query
+     ? remote
+@@ -857,6 +862,7 @@ export function WorkspaceBrowser({
+   createWorkspace,
+   searchSessions,
+   searchResultLimit,
++  presentSessions,
+   useDirectoryFlow,
+   useHostInfo,
+   renderSlot,
+@@ -875,7 +881,8 @@ export function WorkspaceBrowser({
+   const groupExpansion = useStore(s => s.groupExpansion)
+   const sessionOrderByAccount = useStore(s => s.sessionOrderByAccount)
+   const sessionUpdatedAtByAccount = useStore(s => s.sessionUpdatedAtByAccount)
+-  const currentBlankSessionId = useSessions((state) => {
++  const currentBlankSessionId = useSessions((source) => {
++    const state = presentSessions(source)
+     const current = state.current
+     return current !== undefined && state.byId[current]?.blank === true ? current : undefined
+   })
+@@ -1257,6 +1264,7 @@ export function WorkspaceBrowser({
+         {wide && (normalizedQuery !== ''
+           ? (
+             <SearchResults
++              presentSessions={presentSessions}
+               usePanelInfo={usePanelInfo}
+               useSessions={useSessions}
+               useSessionPendingInteraction={useSessionPendingInteraction}
+@@ -1272,6 +1280,7 @@ export function WorkspaceBrowser({
+           : groupBy === 'flat'
+             ? (
+               <FlatList
++                presentSessions={presentSessions}
+                 usePanelInfo={usePanelInfo}
+                 useSessions={useSessions} useSessionPendingInteraction={useSessionPendingInteraction}
+                 open={open} forkSession={forkSession}
+@@ -1289,6 +1298,7 @@ export function WorkspaceBrowser({
+             )
+             : (
+               <SessionTree
++                presentSessions={presentSessions}
+                 usePanelInfo={usePanelInfo}
+                 useSessions={useSessions}
+                 useSessionPendingInteraction={useSessionPendingInteraction}
+diff --git a/packages/client/ui-workspace/tests/workspace-browser.client.spec.tsx b/packages/client/ui-workspace/tests/workspace-browser.client.spec.tsx
+index b25b32e16..1b56089e7 100644
+--- a/packages/client/ui-workspace/tests/workspace-browser.client.spec.tsx
++++ b/packages/client/ui-workspace/tests/workspace-browser.client.spec.tsx
+@@ -88,6 +88,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
+     open: vi.fn(),
+     searchSessions: vi.fn(async () => ({ items: [], hasMore: false })),
+     searchResultLimit: 20,
++    presentSessions: list => list,
+     renameSession: vi.fn(async () => {}),
+     forkSession: vi.fn(),
+     renameWorkspace: vi.fn(async () => {}),
+diff --git a/packages/extensions/cordis-client-runner/src/client/slot-catalog.ts b/packages/extensions/cordis-client-runner/src/client/slot-catalog.ts
+index 5de0596ff..f13f9ea8a 100644
+--- a/packages/extensions/cordis-client-runner/src/client/slot-catalog.ts
++++ b/packages/extensions/cordis-client-runner/src/client/slot-catalog.ts
+@@ -174,7 +174,52 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+     ],
+     replaceRisk: 'none',
+     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.chat.assistant-actions\', () => ctx.slots.register(\n      { name: \'conversation.chat.assistant-actions\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
+-    source: 'packages/client/ui-chat/src/client/contract/slots.ts:213',
++    source: 'packages/client/ui-chat/src/client/contract/slots.ts:223',
++  },
++  {
++    key: 'conversation.chat.branch-action',
++    kind: 'chain',
++    scope: 'session',
++    summary: 'Optional replacement for the completed-Turn branch control.',
++    doc: 'Optional replacement for the completed-Turn branch control. An occupied\nseat suppresses the shipped "branch in new conversation" button.',
++    registerOptions: [
++      {
++        name: 'select',
++        requirement: 'required',
++        type: '(owner) => unknown | null',
++        doc: 'Pure routing selector. Entries are tried in ascending order; the first non-null result wins and arrives as the component\'s `matched` prop. All-null falls through to the owner\'s fallback.',
++      },
++    ],
++    ownerProps: [
++      '/** Owner currency of the completed-Turn branch action replacement. */\nexport interface BranchActionOwnerProps {\n  /** Session whose completed Turn owns the action. */\n  sessionId: SessionId\n  /** Closing durable sequence used by the shipped fork action. */\n  seq: number\n  /** The transcript tail cannot be branched at this location. */\n  unavailable: boolean\n}',
++    ],
++    ownerPropsReferences: [
++      'SessionId',
++    ],
++    standardProps: [
++      'useResource: UseResource',
++      'useWorkspaces: SnapshotSelectorHook<WorkspaceSnapshot>',
++      'usePanelInfo: UsePanelInfo',
++      'useSessions: UseSessions',
++      'useSessionPendingInteraction: UseSessionPendingInteraction',
++      'useWorkspaces: SnapshotSelectorHook<WorkspaceSnapshot>',
++      'useChat: UseChat',
++      'useConversation: UseConversation',
++      'useInput: SnapshotSelectorHook<InputState>',
++      'inputActions: InputActions',
++      'useSession: SessionSnapshotSelector',
++      'sessionId: SessionId',
++      'useProjection: UseProjection',
++      'useTrajectory: UseTrajectory',
++    ],
++    keyDomain: '',
++    hookContext: '',
++    slotInject: '',
++    declaredBy: 'an entry in \'conversation.chat.node\' (client-ui-chat), so it exists while that entry is mounted',
++    occupants: [],
++    replaceRisk: 'none',
++    example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.chat.branch-action\', () => ctx.slots.register(\n      { name: \'conversation.chat.branch-action\', select: owner => null },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
++    source: 'packages/client/ui-chat/src/client/contract/slots.ts:228',
+   },
+   {
+     key: 'conversation.chat.commandview',
+@@ -221,7 +266,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+     occupants: [],
+     replaceRisk: 'none',
+     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.chat.commandview\', () => ctx.slots.register(\n      { name: \'conversation.chat.commandview\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
+-    source: 'packages/client/ui-chat/src/client/contract/slots.ts:201',
++    source: 'packages/client/ui-chat/src/client/contract/slots.ts:211',
+   },
+   {
+     key: 'conversation.chat.node',
+@@ -289,7 +334,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+     ],
+     replaceRisk: 'shadows-shipped-ui',
+     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.chat.node\', () => ctx.slots.register(\n      { name: \'conversation.chat.node\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
+-    source: 'packages/client/ui-chat/src/client/contract/slots.ts:182',
++    source: 'packages/client/ui-chat/src/client/contract/slots.ts:192',
+   },
+   {
+     key: 'conversation.chat.turnTail',
+@@ -336,7 +381,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+     ],
+     replaceRisk: 'none',
+     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.chat.turnTail\', () => ctx.slots.register(\n      { name: \'conversation.chat.turnTail\', select: owner => null },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
+-    source: 'packages/client/ui-chat/src/client/contract/slots.ts:207',
++    source: 'packages/client/ui-chat/src/client/contract/slots.ts:217',
+   },
+   {
+     key: 'conversation.composer',
+@@ -984,7 +1029,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
+     ],
+     replaceRisk: 'shadows-shipped-ui',
+     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.message.images\', () => ctx.slots.register(\n      { name: \'conversation.message.images\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
+-    source: 'packages/client/ui-chat/src/client/contract/slots.ts:195',
++    source: 'packages/client/ui-chat/src/client/contract/slots.ts:205',
+   },
+   {
+     key: 'conversation.session',
+diff --git a/scripts/gen-cordis-catalog.ts b/scripts/gen-cordis-catalog.ts
+index ed81fccc1..b88bf5ecc 100644
+--- a/scripts/gen-cordis-catalog.ts
++++ b/scripts/gen-cordis-catalog.ts
+@@ -159,7 +159,9 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
+   uiRenderer: 'client-side interface-typed browser service — packages/client/ui-renderer/README.md owns the API',
+   uiSession: 'client-side Session source adapter — packages/client/ui-session/README.md owns the API',
+   uiConversation: 'client-side Conversation registries and assembler — packages/client/ui-conversation/README.md owns the API',
++  conversationSubmitTargets: 'client-side composer destination registry — packages/client/ui-conversation/README.md owns the API',
+   uiWorkspace: 'client-side Workspace navigation adapter — packages/client/ui-workspace/README.md owns the API',
++  workspaceSessionPresentation: 'client-side Workspace Session-list presentation registry — packages/client/ui-workspace/README.md owns the API',
+   settingsSchema: 'client-side schema introspection service — packages/client/ui-settings/README.md owns the API',
+   settingsScope: 'client-side settings-namespace transport service — packages/client/ui-settings/README.md owns the API',
+   chatFileMentions: 'client-side slot-contract accessor (ChatFileMentions) — packages/client/ui-chat/README.md owns the API',
+diff --git a/.agents/notes/implemented/architecture/2026-09-11-client-conversation-presentation-hooks.i18n.yaml b/.agents/notes/implemented/architecture/2026-09-11-client-conversation-presentation-hooks.i18n.yaml
+new file mode 100644
+index 000000000..816ca9ccc
+--- /dev/null
++++ b/.agents/notes/implemented/architecture/2026-09-11-client-conversation-presentation-hooks.i18n.yaml
+@@ -0,0 +1,6 @@
++# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
++# side as of the last confirmed-consistent state. Both languages carry equal authority;
++# after editing either side, bring the other along and re-record with:
++#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-11-client-conversation-presentation-hooks.md
++2026-09-11-client-conversation-presentation-hooks.md: 8d68d2990dfcca819d7c88a548792942a5529973
++2026-09-11-client-conversation-presentation-hooks.zh.md: d22e8a63e90b437ab0e8c4557f9fc7d623c74964
+diff --git a/.agents/notes/implemented/architecture/2026-09-11-client-conversation-presentation-hooks.md b/.agents/notes/implemented/architecture/2026-09-11-client-conversation-presentation-hooks.md
+new file mode 100644
+index 000000000..8d68d2990
+--- /dev/null
++++ b/.agents/notes/implemented/architecture/2026-09-11-client-conversation-presentation-hooks.md
+@@ -0,0 +1,35 @@
++# Agent Note: Composable client conversation presentation hooks
++
++Status: implemented
++
++English | [中文](2026-09-11-client-conversation-presentation-hooks.zh.md)
++
++## Problem
++
++Third-party conversation modes need to redirect a normal composer submission into a newly created child Session, present many backing Sessions as one logical root row, and replace the completed-turn branch action. Replacing the composer, Workspace browser, or Chat turn renderer duplicates private interaction behavior, while changing the default surfaces would affect ordinary DSH conversations.
++
++## Decision
++
++`ui-conversation` owns the ordered `conversationSubmitTargets` registry. Ordinary composer submissions ask each resolver for a destination; the first Session id wins and no claim falls back to the viewed source Session. A resolver may create or open a Session asynchronously, resolver rejection aborts delivery, and the returned destination must have a live Session binding. Slash-command submissions retain their existing source-Session semantics.
++
++`ui-workspace` owns the ordered `workspaceSessionPresentation` registry. Its pure projectors transform browser-only `SessionListState` for grouped, flat, search, blank-session, and current-selection rendering. Host Session state and navigation remain unchanged. A projector that removes the raw current Session exposes a visible alias as `current` or clears the projected selection.
++
++`ui-chat` declares the optional selector-routed chain slot `conversation.chat.branch-action` on each completed turn tail. A selected occupant receives the Session id, closing sequence and unavailable state, suppresses the built-in branch control, and owns its label, accessibility, and action. An all-declined chain preserves the standard branch action exactly.
++
++All three registrations are Cordis effects. Their disposers remove only the registering contribution, and ordered registries reject duplicate ids.
++
++## Alternatives considered
++
++- **Replace whole Client components** — this duplicates draft restoration, navigation currency, search, selection, renderer, and accessibility behavior.
++- **Patch rendered DOM nodes** — this couples plugins to markup and timing, and produces fragile focus and assistive-technology behavior.
++- **Mark internal Sessions as subagents or archived** — this changes their meaning and does not provide a valid current-row alias.
++- **Change the core Session storage model** — this makes a presentation mode require a cross-layer migration before its interaction can be validated.
++
++## Consequences
++
++- Plugins can build alternate conversation maps without changing ordinary DSH conversation behavior.
++- Submit resolvers may perform asynchronous Session creation, so failures must remain visible through the existing composer restoration path.
++- Session projectors compose in registration order and must remain pure and cheap because list rendering invokes them repeatedly.
++- A branch-action occupant must honor `unavailable` and provide localized, accessible UI.
++- These hooks do not define a graph schema or remove duplicated inherited event storage; those concerns remain owned by the consuming mode and any later storage design.
++- Registry, composer-routing, Workspace presentation, branch replacement, and default fallback behavior are covered by Client tests and TypeScript build checks.
+diff --git a/.agents/notes/implemented/architecture/2026-09-11-client-conversation-presentation-hooks.zh.md b/.agents/notes/implemented/architecture/2026-09-11-client-conversation-presentation-hooks.zh.md
+new file mode 100644
+index 000000000..d22e8a63e
+--- /dev/null
++++ b/.agents/notes/implemented/architecture/2026-09-11-client-conversation-presentation-hooks.zh.md
+@@ -0,0 +1,35 @@
++# Agent Note：可组合的客户端对话展示扩展点
++
++Status: implemented
++
++[English](2026-09-11-client-conversation-presentation-hooks.md) | 中文
++
++## 问题
++
++第三方对话模式需要把普通 composer 提交重定向到新建的子 Session，把多个底层 Session 展示为一个逻辑根行，并替换已完成轮次的分支操作。替换整个 composer、Workspace 浏览器或 Chat 轮次 renderer 会复制私有交互行为，而修改默认界面则会影响普通 DSH 对话。
++
++## 决策
++
++`ui-conversation` 拥有有序的 `conversationSubmitTargets` registry。普通 composer 提交会依次询问 resolver；第一个 Session id 生效，无人认领时回退到当前查看的源 Session。resolver 可以异步创建或打开 Session，resolver 拒绝会中止发送，返回的目标必须已有存活的 Session binding。斜杠命令提交保留既有的源 Session 语义。
++
++`ui-workspace` 拥有有序的 `workspaceSessionPresentation` registry。它的纯 projector 为分组、平铺、搜索、空白会话和当前选择渲染转换浏览器专用的 `SessionListState`。Host Session 状态与导航保持不变。移除原始当前 Session 的 projector 必须把投影的 `current` 指向可见别名，或清除投影选择。
++
++`ui-chat` 在每个已完成轮次尾部声明可选的 selector 路由 chain slot `conversation.chat.branch-action`。被选中的占用方接收 Session id、收尾序号与不可用状态，隐藏内置分支控件，并负责标签、无障碍和操作。所有贡献都拒绝时完全保留标准分支操作。
++
++三种注册都是 Cordis effect。各 disposer 只移除自己的 contribution，有序 registry 会拒绝重复 id。
++
++## 已考虑的替代方案
++
++- **替换完整 Client 组件**——这会复制草稿恢复、导航时序、搜索、选择、renderer 与无障碍行为。
++- **修改渲染后的 DOM 节点**——这会让插件耦合到标记与时序，并造成脆弱的焦点和辅助技术行为。
++- **把内部 Session 标记为 subagent 或 archived**——这会改变其语义，也无法提供有效的当前行别名。
++- **修改核心 Session 存储模型**——这会迫使展示模式先完成跨层迁移，才能验证其交互。
++
++## 结果
++
++- 插件可以构建替代对话图谱，同时不改变普通 DSH 对话行为。
++- 提交 resolver 可以异步创建 Session，因此失败必须继续通过既有 composer 恢复路径呈现。
++- Session projector 按注册顺序组合，并且必须保持纯净且开销低，因为列表渲染会重复调用它们。
++- 分支操作占用方必须遵守 `unavailable` 并提供本地化、无障碍的界面。
++- 这些扩展点不定义图谱 schema，也不消除继承事件的重复存储；这些问题仍由使用该能力的模式及后续存储设计负责。
++- Client 测试与 TypeScript 构建检查覆盖 registry、composer 路由、Workspace 展示、分支替换和默认回退行为。
+diff --git a/packages/client/ui-conversation/src/client/input/submit-targets.ts b/packages/client/ui-conversation/src/client/input/submit-targets.ts
+new file mode 100644
+index 000000000..8eb7e1dce
+--- /dev/null
++++ b/packages/client/ui-conversation/src/client/input/submit-targets.ts
+@@ -0,0 +1,73 @@
++import type { Context } from '@deepseek-ai/cordis'
++import type { SessionId } from '@deepseek-ai/dsh-session/types'
++import type { DraftAttachmentId } from '../contract/input.ts'
++import type { InputSubmitMode } from '../contract/composer-submission.ts'
++
++/** One default-composer submission before its destination Session is fixed. */
++export interface ComposerSubmitTargetRequest {
++  readonly sourceSessionId: SessionId
++  readonly text: string
++  readonly attachmentIds: readonly DraftAttachmentId[]
++  readonly mode: InputSubmitMode
++  readonly signal: AbortSignal
++}
++
++/** Resolve a submission destination, or decline so the next resolver can decide. */
++export type ComposerSubmitTargetResolver = (
++  request: ComposerSubmitTargetRequest,
++) => SessionId | undefined | Promise<SessionId | undefined>
++
++interface RegisteredResolver {
++  readonly id: string
++  readonly resolve: ComposerSubmitTargetResolver
++}
++
++/** Ordered, lifecycle-bound destination resolvers for ordinary composer submissions. */
++export class ComposerSubmitTargetRegistry {
++  private readonly entries: RegisteredResolver[] = []
++  private readonly ids = new Set<string>()
++
++  /** @param ctx - Context whose effects own contributed resolvers. */
++  constructor(private readonly ctx: Context) {}
++
++  /**
++   * Register one resolver for the caller's lifetime.
++   *
++   * Resolvers run in registration order and the first Session id wins. A
++   * resolver may create or open that Session before returning it. Throwing or
++   * rejecting aborts submission so the input shell can preserve the draft.
++   * @param id - Unique resolver identity.
++   * @param resolve - Destination resolver.
++   * @returns idempotent disposer.
++   * @throws when the id is already registered.
++   */
++  register(id: string, resolve: ComposerSubmitTargetResolver): () => void {
++    if (this.ids.has(id)) {
++      throw new Error(`conversationSubmitTargets: resolver id "${id}" is already registered`)
++    }
++    const entry = { id, resolve }
++    const dispose = this.ctx.effect(() => {
++      this.ids.add(id)
++      this.entries.push(entry)
++      return () => {
++        this.ids.delete(id)
++        const index = this.entries.indexOf(entry)
++        if (index >= 0) this.entries.splice(index, 1)
++      }
++    }, `conversationSubmitTargets.register(${JSON.stringify(id)})`)
++    return () => { void dispose() }
++  }
++
++  /**
++   * Resolve the first claimed target, falling back to the source Session.
++   * @param request - Submission facts.
++   * @returns destination Session id.
++   */
++  async resolve(request: ComposerSubmitTargetRequest): Promise<SessionId> {
++    for (const entry of this.entries) {
++      const target = await entry.resolve(request)
++      if (target !== undefined) return target
++    }
++    return request.sourceSessionId
++  }
++}
+diff --git a/packages/client/ui-conversation/tests/submit-target-registry.client.spec.ts b/packages/client/ui-conversation/tests/submit-target-registry.client.spec.ts
+new file mode 100644
+index 000000000..cd5900863
+--- /dev/null
++++ b/packages/client/ui-conversation/tests/submit-target-registry.client.spec.ts
+@@ -0,0 +1,52 @@
++import { describe, expect, it, vi } from 'vitest'
++import { Context } from '@deepseek-ai/cordis'
++import type { SessionId } from '@deepseek-ai/dsh-session/types'
++import { ComposerSubmitTargetRegistry } from '../src/client/input/submit-targets.ts'
++
++const sid = (value: string) => value as SessionId
++
++const request = () => ({
++  sourceSessionId: sid('source'),
++  text: 'question',
++  attachmentIds: [],
++  mode: 'queue' as const,
++  signal: new AbortController().signal,
++})
++
++describe('ComposerSubmitTargetRegistry', () => {
++  it('uses the first claiming resolver and falls back to the source', async () => {
++    const registry = new ComposerSubmitTargetRegistry(new Context())
++    const first = vi.fn(() => undefined)
++    const second = vi.fn(async () => sid('child'))
++    const third = vi.fn(() => sid('later'))
++    registry.register('first', first)
++    registry.register('second', second)
++    registry.register('third', third)
++
++    expect(await registry.resolve(request())).toBe(sid('child'))
++    expect(first).toHaveBeenCalledOnce()
++    expect(second).toHaveBeenCalledOnce()
++    expect(third).not.toHaveBeenCalled()
++
++    const empty = new ComposerSubmitTargetRegistry(new Context())
++    expect(await empty.resolve(request())).toBe(sid('source'))
++  })
++
++  it('removes a resolver on disposal and frees its id', async () => {
++    const registry = new ComposerSubmitTargetRegistry(new Context())
++    const dispose = registry.register('thread-map', () => sid('child'))
++    expect(() => registry.register('thread-map', () => sid('other'))).toThrow('already registered')
++    dispose()
++    expect(await registry.resolve(request())).toBe(sid('source'))
++    expect(() => registry.register('thread-map', () => sid('other'))).not.toThrow()
++  })
++
++  it('propagates resolver rejection without falling through', async () => {
++    const registry = new ComposerSubmitTargetRegistry(new Context())
++    const later = vi.fn(() => sid('later'))
++    registry.register('broken', async () => { throw new Error('fork failed') })
++    registry.register('later', later)
++    await expect(registry.resolve(request())).rejects.toThrow('fork failed')
++    expect(later).not.toHaveBeenCalled()
++  })
++})
+diff --git a/packages/client/ui-workspace/src/client/session-presentation.ts b/packages/client/ui-workspace/src/client/session-presentation.ts
+new file mode 100644
+index 000000000..a3cb84def
+--- /dev/null
++++ b/packages/client/ui-workspace/src/client/session-presentation.ts
+@@ -0,0 +1,56 @@
++import type { Context } from '@deepseek-ai/cordis'
++import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
++
++/** Project one Host Session list into the rows and selection shown by the Workspace browser. */
++export type WorkspaceSessionProjector = (list: SessionListState) => SessionListState
++
++interface RegisteredProjector {
++  readonly id: string
++  readonly project: WorkspaceSessionProjector
++}
++
++/** Ordered, lifecycle-bound projections applied only to Workspace-browser presentation. */
++export class WorkspaceSessionPresentationRegistry {
++  private readonly entries: RegisteredProjector[] = []
++  private readonly ids = new Set<string>()
++
++  /** @param ctx - Context whose effects own contributed projectors. */
++  constructor(private readonly ctx: Context) {}
++
++  /**
++   * Register one projector for the caller's lifetime.
++   *
++   * Projectors run in registration order. They must return an immutable
++   * SessionListState and must not remove a selected id without also replacing
++   * `current` with a visible alias or `undefined`.
++   * @param id - Unique projector identity.
++   * @param project - Pure browser-list projection.
++   * @returns idempotent disposer.
++   * @throws when the id is already registered.
++   */
++  register(id: string, project: WorkspaceSessionProjector): () => void {
++    if (this.ids.has(id)) {
++      throw new Error(`workspaceSessionPresentation: projector id "${id}" is already registered`)
++    }
++    const entry = { id, project }
++    const dispose = this.ctx.effect(() => {
++      this.ids.add(id)
++      this.entries.push(entry)
++      return () => {
++        this.ids.delete(id)
++        const index = this.entries.indexOf(entry)
++        if (index >= 0) this.entries.splice(index, 1)
++      }
++    }, `workspaceSessionPresentation.register(${JSON.stringify(id)})`)
++    return () => { void dispose() }
++  }
++
++  /**
++   * Apply every registered browser-only projector in registration order.
++   * @param list - Authoritative Host list.
++   * @returns Workspace-browser projection.
++   */
++  project(list: SessionListState): SessionListState {
++    return this.entries.reduce((current, entry) => entry.project(current), list)
++  }
++}
+diff --git a/packages/client/ui-workspace/tests/session-presentation.client.spec.ts b/packages/client/ui-workspace/tests/session-presentation.client.spec.ts
+new file mode 100644
+index 000000000..da768743a
+--- /dev/null
++++ b/packages/client/ui-workspace/tests/session-presentation.client.spec.ts
+@@ -0,0 +1,55 @@
++import { describe, expect, it } from 'vitest'
++import { Context } from '@deepseek-ai/cordis'
++import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
++import type { SessionId } from '@deepseek-ai/dsh-session/types'
++import { WorkspaceSessionPresentationRegistry } from '../src/client/session-presentation.ts'
++
++const sid = (value: string) => value as SessionId
++const summary = (id: string): SessionSummary => ({
++  id: sid(id), displayTitle: id, running: false, blank: false, updatedAt: 1,
++})
++const list = (): SessionListState => {
++  const root = summary('root')
++  const child = summary('child')
++  return {
++    ids: [root.id, child.id],
++    byId: { [root.id]: root, [child.id]: child },
++    current: child.id,
++    phase: 'ready',
++    subagentsByParent: {},
++    jobsBySession: {},
++    currentAddress: undefined,
++  }
++}
++
++describe('WorkspaceSessionPresentationRegistry', () => {
++  it('composes projections in registration order', () => {
++    const registry = new WorkspaceSessionPresentationRegistry(new Context())
++    registry.register('hide-child', (source) => ({
++      ...source,
++      ids: [sid('root')],
++      byId: { [sid('root')]: source.byId[sid('root')]! },
++    }))
++    registry.register('alias-selection', source => ({ ...source, current: sid('root') }))
++
++    const projected = registry.project(list())
++    expect(projected.ids).toEqual([sid('root')])
++    expect(Object.keys(projected.byId)).toEqual(['root'])
++    expect(projected.current).toBe(sid('root'))
++  })
++
++  it('returns the Host snapshot unchanged without projectors', () => {
++    const source = list()
++    expect(new WorkspaceSessionPresentationRegistry(new Context()).project(source)).toBe(source)
++  })
++
++  it('removes a projector on disposal and frees its id', () => {
++    const registry = new WorkspaceSessionPresentationRegistry(new Context())
++    const dispose = registry.register('thread-map', source => ({ ...source, ids: [] }))
++    expect(() => registry.register('thread-map', source => source)).toThrow('already registered')
++    expect(registry.project(list()).ids).toEqual([])
++    dispose()
++    expect(registry.project(list()).ids).toHaveLength(2)
++    expect(() => registry.register('thread-map', source => source)).not.toThrow()
++  })
++})

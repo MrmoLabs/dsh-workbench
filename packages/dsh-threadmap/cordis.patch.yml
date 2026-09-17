@@ -1,0 +1,4 @@
+# Insert the dual-face ThreadMap plugin into the DSH web profile roster.
+- insert:
+    - id: thread-map
+      name: 'dsh-threadmap'

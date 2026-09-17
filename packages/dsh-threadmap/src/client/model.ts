@@ -1,0 +1,228 @@
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ThreadMapId, ThreadMapSnapshot } from '../types.ts'
+
+export interface ThreadMapNode {
+  readonly sessionId: SessionId
+  readonly parentSessionId?: SessionId
+  readonly question?: string
+  readonly depth: number
+}
+
+export interface ThreadMapCanvasNode extends ThreadMapNode {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+export interface ThreadMapCanvasLayout {
+  readonly nodes: readonly ThreadMapCanvasNode[]
+  readonly width: number
+  readonly height: number
+}
+
+export type ThreadMapNavigationDirection = 'previous' | 'next' | 'parent' | 'child'
+export type ThreadMapViewMode = 'focus' | 'tree' | 'compact'
+
+export interface ThreadMapCanvasState {
+  readonly viewMode: ThreadMapViewMode
+  readonly collapsed: ReadonlySet<SessionId>
+  readonly scrollLeft: number
+  readonly scrollTop: number
+  readonly zoom: number
+  readonly viewportInitialized: boolean
+}
+
+export function getThreadMapNavigationTarget(
+  nodes: readonly ThreadMapNode[],
+  sessionId: SessionId,
+  direction: ThreadMapNavigationDirection,
+): SessionId | undefined {
+  const index = nodes.findIndex(node => node.sessionId === sessionId)
+  if (index < 0) return undefined
+  if (direction === 'previous') return nodes[index - 1]?.sessionId
+  if (direction === 'next') return nodes[index + 1]?.sessionId
+  if (direction === 'parent') return nodes[index]?.parentSessionId
+  return nodes.find(node => node.parentSessionId === sessionId)?.sessionId
+}
+
+export function filterCollapsedThreadMapNodes(
+  nodes: readonly ThreadMapNode[],
+  collapsed: ReadonlySet<SessionId>,
+): readonly ThreadMapNode[] {
+  if (collapsed.size === 0) return nodes
+  const hidden = new Set<SessionId>()
+  for (const node of nodes) {
+    if (node.parentSessionId !== undefined
+      && (collapsed.has(node.parentSessionId) || hidden.has(node.parentSessionId))) {
+      hidden.add(node.sessionId)
+    }
+  }
+  return nodes.filter(node => !hidden.has(node.sessionId))
+}
+
+export function getThreadMapPath(snapshot: ThreadMapSnapshot, sessionId: SessionId): readonly SessionId[] {
+  const parents = new Map(snapshot.members.map(member => [member.sessionId, member.parentSessionId ?? snapshot.map.rootSessionId]))
+  const path: SessionId[] = []
+  const seen = new Set<SessionId>()
+  let cursor: SessionId | undefined = sessionId
+
+  while (cursor !== undefined && !seen.has(cursor)) {
+    path.unshift(cursor)
+    if (cursor === snapshot.map.rootSessionId) return path
+    seen.add(cursor)
+    cursor = parents.get(cursor)
+  }
+
+  return [snapshot.map.rootSessionId]
+}
+
+export function flattenThreadMap(snapshot: ThreadMapSnapshot): readonly ThreadMapNode[] {
+  const children = new Map<SessionId, typeof snapshot.members[number][]>()
+  for (const member of snapshot.members) {
+    const parent = member.parentSessionId ?? snapshot.map.rootSessionId
+    const entries = children.get(parent) ?? []
+    entries.push(member)
+    children.set(parent, entries)
+  }
+  const nodes: ThreadMapNode[] = [{ sessionId: snapshot.map.rootSessionId, depth: 0 }]
+  const visit = (parentSessionId: SessionId, depth: number): void => {
+    for (const member of children.get(parentSessionId) ?? []) {
+      nodes.push({
+        sessionId: member.sessionId,
+        parentSessionId,
+        question: member.question,
+        depth,
+      })
+      visit(member.sessionId, depth + 1)
+    }
+  }
+  visit(snapshot.map.rootSessionId, 1)
+  return nodes
+}
+
+/** Lay a pre-order ThreadMap out as a top-to-bottom bubble tree. */
+export function layoutThreadMapCanvas(
+  nodes: readonly ThreadMapNode[],
+  compact = false,
+): ThreadMapCanvasLayout {
+  if (nodes.length === 0) return { nodes: [], width: 520, height: 320 }
+  const nodeWidth = compact ? 142 : 178
+  const nodeHeight = compact ? 50 : 66
+  const levelGap = compact ? 42 : 66
+  const laneGap = compact ? 18 : 30
+  const padding = compact ? 24 : 34
+  const byId = new Map(nodes.map(node => [node.sessionId, node]))
+  const children = new Map<SessionId, ThreadMapNode[]>()
+  for (const node of nodes) {
+    if (node.parentSessionId === undefined || !byId.has(node.parentSessionId)) continue
+    const entries = children.get(node.parentSessionId) ?? []
+    entries.push(node)
+    children.set(node.parentSessionId, entries)
+  }
+
+  let nextLane = 0
+  const placed = new Map<SessionId, ThreadMapCanvasNode>()
+  const place = (node: ThreadMapNode): ThreadMapCanvasNode => {
+    const childNodes = (children.get(node.sessionId) ?? []).map(place)
+    const x = childNodes.length === 0
+      ? padding + nextLane++ * (nodeWidth + laneGap)
+      : (childNodes[0]!.x + childNodes.at(-1)!.x) / 2
+    const result = {
+      ...node,
+      x,
+      y: padding + node.depth * (nodeHeight + levelGap),
+      width: nodeWidth,
+      height: nodeHeight,
+    }
+    placed.set(node.sessionId, result)
+    return result
+  }
+
+  for (const node of nodes) {
+    if (node.parentSessionId === undefined || !byId.has(node.parentSessionId)) place(node)
+  }
+  const result = nodes.map(node => placed.get(node.sessionId)!).filter(Boolean)
+  return {
+    nodes: result,
+    width: Math.max(520, ...result.map(node => node.x + node.width + padding)),
+    height: Math.max(420, ...result.map(node => node.y + node.height + padding)),
+  }
+}
+
+export class ThreadMapClientModel {
+  private readonly bySession = new Map<SessionId, ThreadMapSnapshot>()
+  private readonly canvasByMap = new Map<ThreadMapId, ThreadMapCanvasState>()
+  private readonly listeners = new Set<() => void>()
+
+  replace(snapshots: readonly ThreadMapSnapshot[]): void {
+    this.bySession.clear()
+    for (const snapshot of snapshots) this.index(snapshot)
+    this.emit()
+  }
+
+  update(snapshot: ThreadMapSnapshot): void {
+    const previous = this.bySession.get(snapshot.map.rootSessionId)
+    if (previous?.map.id === snapshot.map.id && previous.revision === snapshot.revision) return
+    for (const [sessionId, current] of this.bySession) {
+      if (current.map.id === snapshot.map.id) this.bySession.delete(sessionId)
+    }
+    this.index(snapshot)
+    this.emit()
+  }
+
+  get(sessionId: SessionId): ThreadMapSnapshot | undefined {
+    return this.bySession.get(sessionId)
+  }
+
+  getCanvasState(mapId: ThreadMapId, defaultViewMode: ThreadMapViewMode): ThreadMapCanvasState {
+    const current = this.canvasByMap.get(mapId)
+    if (current !== undefined) return current
+    const initial: ThreadMapCanvasState = {
+      viewMode: defaultViewMode,
+      collapsed: new Set(),
+      scrollLeft: 0,
+      scrollTop: 0,
+      zoom: 1,
+      viewportInitialized: false,
+    }
+    this.canvasByMap.set(mapId, initial)
+    return initial
+  }
+
+  setCanvasState(mapId: ThreadMapId, state: ThreadMapCanvasState): void {
+    this.canvasByMap.set(mapId, state)
+  }
+
+  project(list: SessionListState): SessionListState {
+    const hidden = new Set<SessionId>()
+    for (const snapshot of new Set(this.bySession.values())) {
+      for (const member of snapshot.members) hidden.add(member.sessionId)
+    }
+    if (hidden.size === 0) return list
+    const ids = list.ids.filter(id => !hidden.has(id))
+    const byId = Object.fromEntries(ids.map(id => [id, list.byId[id]!])) as SessionListState['byId']
+    const selectedMap = list.current === undefined ? undefined : this.bySession.get(list.current)
+    return {
+      ...list,
+      ids,
+      byId,
+      current: selectedMap?.map.rootSessionId ?? list.current,
+    }
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  private index(snapshot: ThreadMapSnapshot): void {
+    this.bySession.set(snapshot.map.rootSessionId, snapshot)
+    for (const member of snapshot.members) this.bySession.set(member.sessionId, snapshot)
+  }
+
+  private emit(): void {
+    for (const listener of this.listeners) listener()
+  }
+}

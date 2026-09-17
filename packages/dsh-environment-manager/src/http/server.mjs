@@ -1,0 +1,255 @@
+import { createServer } from 'node:http'
+import { readFile, readdir, realpath, rm, stat } from 'node:fs/promises'
+import { extname, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { sha256File } from '../core/util.mjs'
+
+const publicRoot = resolve(fileURLToPath(new URL('../../public/', import.meta.url)))
+const contentTypes = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml; charset=utf-8',
+}
+
+function send(response, status, body, type = 'application/json; charset=utf-8') {
+  response.writeHead(status, {
+    'Content-Type': type,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  })
+  response.end(type.startsWith('application/json') ? JSON.stringify(body) : body)
+}
+
+async function readBody(request) {
+  const chunks = []
+  let length = 0
+  for await (const chunk of request) {
+    length += chunk.length
+    if (length > 1_000_000) throw new Error('请求内容过大')
+    chunks.push(chunk)
+  }
+  if (!chunks.length) return {}
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
+export function createManagerServer({ store, manager, officialSources, pluginSources, jobs, host, port }) {
+  const server = createServer(async (request, response) => {
+    try {
+      const url = new URL(request.url, `http://${request.headers.host || `${host}:${port}`}`)
+      if (url.pathname.startsWith('/api/')) {
+        await handleApi(request, response, url, { store, manager, officialSources, pluginSources, jobs })
+        return
+      }
+      await serveStatic(response, url.pathname)
+    } catch (error) {
+      send(response, 400, { error: error instanceof Error ? error.message : String(error) })
+    }
+  })
+  return {
+    server,
+    listen: () => new Promise((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(port, host, () => resolve(server.address()))
+    }),
+    close: () => new Promise((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve())
+      server.closeAllConnections?.()
+    }),
+  }
+}
+
+async function handleApi(request, response, url, context) {
+  const { store, manager, officialSources, pluginSources, jobs } = context
+  const parts = url.pathname.split('/').filter(Boolean)
+  const method = request.method ?? 'GET'
+  if (method === 'GET' && url.pathname === '/api/state') {
+    const state = store.get()
+    send(response, 200, {
+      schemaVersion: state.schemaVersion,
+      catalog: state.catalog,
+      official: {
+        ...state.official,
+        tags: state.official.tags.map(tag => {
+          const version = state.catalog.versions.find(item => item.id === tag.id)
+          return {
+            ...tag,
+            registered: Boolean(version),
+            downloaded: version?.officialTag === tag.tag && version?.source?.kind === 'local-git',
+            adapterStatus: version?.adapterStatus,
+          }
+        }),
+      },
+      environments: state.environments.map(item => ({ ...item, status: manager.status(item) })),
+      activity: state.activity,
+      jobs: jobs.list(),
+      dataRoot: store.dataRoot,
+      sharedCache: manager.cache.describe(),
+    })
+    return
+  }
+  if (method === 'GET' && parts[1] === 'jobs' && parts[2]) {
+    send(response, 200, jobs.get(parts[2]))
+    return
+  }
+  if (method === 'POST' && parts[1] === 'jobs' && parts[2] && ['pause', 'resume', 'cancel'].includes(parts[3])) {
+    const action = parts[3]
+    const job = action === 'pause' ? jobs.pause(parts[2]) : action === 'resume' ? jobs.resume(parts[2]) : await jobs.cancel(parts[2])
+    send(response, 200, job)
+    return
+  }
+  if (method === 'POST' && url.pathname === '/api/official/check') {
+    const job = jobs.create('official-check', 'official-tags', log => officialSources.check(log))
+    send(response, 202, job)
+    return
+  }
+  if (method === 'POST' && parts[1] === 'official' && parts[2] === 'tags' && parts[3] && parts[4] === 'download') {
+    const tag = decodeURIComponent(parts[3])
+    const job = jobs.create(
+      'official-download',
+      tag,
+      (log, options) => officialSources.download(tag, log, options),
+      { onCancel: () => officialSources.cancelDownload(tag) },
+    )
+    send(response, 202, job)
+    return
+  }
+  if (method === 'POST' && url.pathname === '/api/environments') {
+    const input = await readBody(request)
+    const editingId = input.editingId ? String(input.editingId) : ''
+    if (editingId && editingId !== input.id) throw new Error('编辑实例时不能更改环境标识')
+    send(response, 200, await store.upsertEnvironment(input, { mode: editingId ? 'update' : 'create' }))
+    return
+  }
+  if (method === 'DELETE' && parts[1] === 'environments' && parts[2] && parts.length === 3) {
+    send(response, 200, await manager.remove(parts[2], url.searchParams.get('mode') ?? 'archive'))
+    return
+  }
+  if (method === 'DELETE' && parts[1] === 'environments' && parts[2] && ['patches', 'plugins'].includes(parts[3]) && parts[4]) {
+    const environment = store.findEnvironment(parts[2])
+    if (manager.status(environment) === 'running') throw new Error('请先停止实例再卸载补丁或插件')
+    if (jobs.list().some(job => job.subject === environment.id && job.status === 'running')) {
+      throw new Error('该实例已有任务正在运行，请等待任务完成')
+    }
+    const kind = parts[3]
+    const extensionId = decodeURIComponent(parts[4])
+    await store.removeEnvironmentExtension(environment.id, kind, extensionId)
+    if (!environment.build) {
+      send(response, 200, { environment, job: null })
+      return
+    }
+    const label = kind === 'patches' ? '补丁' : '插件'
+    const job = jobs.create('extension-uninstall', environment.id, async log => {
+      log(`卸载${label} ${extensionId}：从干净基线重建实例`)
+      await manager.build(environment.id, { prepare: true }, log)
+    })
+    send(response, 202, { environment, job })
+    return
+  }
+  if (method === 'POST' && parts[1] === 'environments' && parts[2] && parts[3] === 'build') {
+    const environment = store.findEnvironment(parts[2])
+    const options = await readBody(request)
+    const job = jobs.create('build', environment.id, log => manager.build(environment.id, options, log))
+    send(response, 202, job)
+    return
+  }
+  if (method === 'POST' && parts[1] === 'environments' && parts[2] && parts[3] === 'start') {
+    send(response, 200, await manager.start(parts[2]))
+    return
+  }
+  if (method === 'POST' && parts[1] === 'environments' && parts[2] && parts[3] === 'stop') {
+    await manager.stop(parts[2])
+    send(response, 200, { ok: true })
+    return
+  }
+  if (method === 'GET' && parts[1] === 'environments' && parts[2] && parts[3] === 'logs') {
+    send(response, 200, { content: await manager.readLog(parts[2], url.searchParams.get('kind') ?? 'runtime') })
+    return
+  }
+  if (method === 'GET' && parts[1] === 'catalog' && parts[2] === 'versions' && parts[3] && parts[4] === 'source') {
+    send(response, 200, await readVersionSource(store.findVersion(parts[3]), url.searchParams.get('path') ?? ''))
+    return
+  }
+  if (method === 'POST' && parts[1] === 'catalog' && parts[2] === 'versions' && parts[3] && parts[4] === 'adapter-review') {
+    send(response, 200, await store.reviewVersionAdapter(decodeURIComponent(parts[3]), await readBody(request)))
+    return
+  }
+  if (method === 'POST' && url.pathname === '/api/catalog/patches') {
+    const input = await readBody(request)
+    const digest = await sha256File(input.file)
+    send(response, 200, await store.registerPatch(input, digest))
+    return
+  }
+  if (method === 'POST' && url.pathname === '/api/catalog/plugins') {
+    const input = await readBody(request)
+    const job = jobs.create('plugin-source', input.id, log => pluginSources.register(input, log))
+    send(response, 202, job)
+    return
+  }
+  if (method === 'POST' && url.pathname === '/api/catalog/versions') {
+    send(response, 200, await store.registerVersion(await readBody(request)))
+    return
+  }
+  if (method === 'DELETE' && parts[1] === 'catalog' && ['versions', 'patches', 'plugins'].includes(parts[2]) && parts[3]) {
+    const kind = parts[2]
+    const item = await store.removeCatalogItem(kind, parts[3])
+    if (kind === 'plugins') await pluginSources.remove(item)
+    if (kind === 'versions' && item.source?.location && resolve(item.source.location) === resolve(store.sourceRoot(item.id))) {
+      await rm(resolve(item.source.location), { recursive: true, force: true })
+    }
+    send(response, 200, { ok: true })
+    return
+  }
+  send(response, 404, { error: '接口不存在' })
+}
+
+async function readVersionSource(version, requestedPath) {
+  if (version.source?.kind !== 'local-git') throw new Error('该版本不是本地源码，无法浏览')
+  const root = resolve(version.source.location)
+  const target = resolve(root, requestedPath || '.')
+  if (!isInside(root, target)) throw new Error('源码路径超出版本目录')
+  const [realRoot, realTarget] = await Promise.all([realpath(root), realpath(target)])
+  if (!isInside(realRoot, realTarget)) throw new Error('源码路径通过链接跳出了版本目录')
+  const info = await stat(realTarget)
+  const path = relative(root, target).replaceAll('\\', '/')
+  if (info.isDirectory()) {
+    const entries = await readdir(realTarget, { withFileTypes: true })
+    return {
+      type: 'directory',
+      path,
+      entries: entries
+        .filter(entry => !['.git', 'node_modules'].includes(entry.name))
+        .map(entry => ({ name: entry.name, type: entry.isDirectory() ? 'directory' : 'file' }))
+        .sort((a, b) => a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'directory' ? -1 : 1),
+    }
+  }
+  if (info.size > 300_000) return { type: 'file', path, size: info.size, binary: true }
+  const buffer = await readFile(realTarget)
+  if (buffer.includes(0)) return { type: 'file', path, size: info.size, binary: true }
+  return { type: 'file', path, size: info.size, content: buffer.toString('utf8') }
+}
+
+function isInside(root, target) {
+  if (!target) return false
+  const rootPath = resolve(root)
+  const targetPath = resolve(target)
+  const prefix = rootPath.endsWith(sep) ? rootPath : `${rootPath}${sep}`
+  return targetPath === rootPath || targetPath.startsWith(prefix)
+}
+
+async function serveStatic(response, pathname) {
+  const relative = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '')
+  const target = resolve(publicRoot, relative)
+  if (target !== publicRoot && !target.startsWith(`${publicRoot}\\`) && !target.startsWith(`${publicRoot}/`)) {
+    send(response, 404, 'Not found', 'text/plain; charset=utf-8')
+    return
+  }
+  try {
+    const content = await readFile(target)
+    send(response, 200, content, contentTypes[extname(target)] ?? 'application/octet-stream')
+  } catch {
+    const fallback = await readFile(join(publicRoot, 'index.html'))
+    send(response, 200, fallback, contentTypes['.html'])
+  }
+}

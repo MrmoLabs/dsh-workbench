@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DSH 环境管理器</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('dsh-manager-theme') || 'light'</script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">DEEPSEEK HARNESS</p>
+      <h1>环境管理器</h1>
+    </div>
+    <div class="topbar-actions">
+      <span id="manager-status" class="status online">管理服务在线</span>
+      <button id="theme-toggle" type="button" aria-pressed="false">切换深色</button>
+      <button class="primary" data-open="environment">新建实例</button>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="管理页面">
+    <button class="tab active" data-tab="environments">环境</button>
+    <button class="tab" data-tab="catalog">源码与扩展目录</button>
+    <button class="tab" data-tab="activity">任务与记录</button>
+  </nav>
+
+  <main>
+    <section id="view-environments" class="view active">
+      <div class="summary-grid" id="summary"></div>
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">ISOLATED RUNTIMES</p>
+          <h2>独立实例</h2>
+        </div>
+        <p>同一 DSH Tag 可创建多个实例；每个实例拥有独立数据、插件、源码副本、端口和进程。</p>
+      </div>
+      <div id="environment-list" class="environment-grid"></div>
+    </section>
+
+    <section id="view-catalog" class="view">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">COMPATIBILITY CATALOG</p>
+          <h2>源码基线与兼容扩展</h2>
+          <p class="section-copy">这里登记可复用的 DSH 源码基线、补丁和插件；实例页面负责选择组合、构建、安装与卸载。</p>
+        </div>
+        <div class="button-row">
+          <button data-open="version">登记自定义版本</button>
+          <button data-open="patch">登记补丁</button>
+          <button data-open="plugin">登记插件</button>
+        </div>
+      </div>
+      <div class="workflow-strip" aria-label="管理流程">
+        <div><span>1</span><strong>保存源码基线</strong><p>官方 Tag 只拉取一次并缓存在本地；无需再手工登记同一版本。</p></div>
+        <div><span>2</span><strong>复用下载缓存</strong><p>Corepack、npm 下载和 pnpm 内容仓库由管理器共享；相同内容只下载一次。</p></div>
+        <div><span>3</span><strong>组装独立实例</strong><p>源码工作副本、DSH_HOME、Profile、插件快照、端口和进程仍按实例隔离。</p></div>
+      </div>
+      <article class="panel cache-panel"><h3>共享下载缓存</h3><p class="panel-help">这里只共享可校验、可重复使用的下载内容，不共享 Session、凭据、设置或正在运行的 Profile。</p><div id="shared-cache-summary" class="cache-grid"></div></article>
+      <article class="panel official-panel">
+        <div class="official-heading">
+          <div><h3>官方 Tag 源码缓存</h3><p id="official-meta" class="meta">尚未检查</p><p class="panel-help">“拉取到本地”会同时建立版本目录项和本地源码基线。实例构建从该缓存创建副本，不会再次访问 GitHub。</p></div>
+          <button id="check-official-tags" class="primary">检查新 Tag</button>
+        </div>
+        <div id="official-tag-list" class="tag-list"></div>
+      </article>
+      <div class="catalog-columns">
+        <article class="panel"><h3>DSH 源码基线与命令适配</h3><p class="panel-help">版本目录项定义“从哪里取得源码”以及该版本如何准备、启动和安装插件，是创建实例的基础。</p><div id="version-list" class="catalog-list"></div></article>
+        <article class="panel"><h3>版本补丁</h3><p class="panel-help">补丁按兼容版本过滤，并在实例源码副本上按顺序应用，不修改本地基线。</p><div id="patch-list" class="catalog-list"></div></article>
+        <article class="panel"><h3>可选插件</h3><p class="panel-help">登记插件来源与兼容版本。是否安装由每个实例单独决定。</p><div id="plugin-list" class="catalog-list"></div></article>
+      </div>
+    </section>
+
+    <section id="view-activity" class="view">
+      <div class="section-heading">
+        <div><p class="eyebrow">OPERATIONS</p><h2>任务与记录</h2></div>
+        <button id="refresh">刷新</button>
+      </div>
+      <div class="activity-layout">
+        <article class="panel"><h3>后台任务</h3><div id="job-list" class="timeline"></div></article>
+        <article class="panel"><h3>操作记录</h3><div id="activity-list" class="timeline"></div></article>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="environment-dialog">
+    <form id="environment-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">INSTANCE</p><h2 id="environment-dialog-title">配置独立实例</h2></div><button type="button" class="icon" data-close aria-label="关闭">×</button></div>
+      <input type="hidden" name="editing">
+      <div class="form-grid two">
+        <label>环境标识<input name="id" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{1,63}" placeholder="threadmap-rc1"></label>
+        <label>显示名称<input name="name" required placeholder="ThreadMap · DSH 0.1.5-rc.1"></label>
+        <label>DSH 版本<select name="versionId" required></select></label>
+        <label>启动端口<input name="port" type="number" min="1024" max="65535" value="3081" required></label>
+        <label>Profile<input name="profile" value="web" required></label>
+      </div>
+      <div id="environment-version-lock" class="explain-box warning-box" hidden>
+        <strong>这个实例已经构建，不能原地更换 DSH 版本</strong>
+        <p>原地升级可能让新版 DSH 直接读取旧 Session、Profile 和插件状态。请复制为新版本实例；原实例会完整保留，便于验证和回退。</p>
+        <button id="copy-for-version-change" type="button">复制为新版本实例</button>
+      </div>
+      <fieldset><legend>为此实例启用兼容补丁</legend><div id="environment-patches" class="check-list"></div></fieldset>
+      <fieldset><legend>为此实例安装兼容插件</legend><div id="environment-plugins" class="check-list"></div></fieldset>
+      <p class="hint">这里只显示与所选 DSH 版本兼容的扩展。已构建实例新增或取消勾选后会变为“待重建”；实例卡片也可直接卸载单个扩展。</p>
+      <p class="hint">每个实例拥有独立的 DSH_HOME、插件快照、缓存、临时目录、端口和进程。保存配置不会修改源码基线或其他实例。</p>
+      <div class="dialog-actions"><button type="button" data-close>取消</button><button class="primary" type="submit">保存实例</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="patch-dialog">
+    <form id="patch-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">PATCH</p><h2>登记补丁</h2></div><button type="button" class="icon" data-close>×</button></div>
+      <div class="form-grid">
+        <input type="hidden" name="editing">
+        <label>补丁标识<input name="id" required placeholder="threadmap-hooks-0.1.6"></label>
+        <label>名称<input name="name" required placeholder="ThreadMap 扩展点"></label>
+        <label>补丁文件绝对路径<input name="file" required placeholder="D:\patches\feature.patch"></label>
+        <label>兼容的 DSH 版本<select name="versions" multiple required></select><span class="field-help">必须明确选择；按住 Ctrl 可多选。</span></label>
+        <label>应用顺序<input name="order" type="number" value="100"></label>
+        <label>说明<textarea name="description" rows="3"></textarea></label>
+      </div>
+      <p class="hint">登记时自动计算 SHA-256；构建前再次校验，避免 AI 更新补丁后误用旧审核结果。</p>
+      <div class="dialog-actions"><button type="button" data-close>取消</button><button class="primary" type="submit">登记补丁</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="plugin-dialog">
+    <form id="plugin-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">PLUGIN</p><h2>登记插件</h2></div><button type="button" class="icon" data-close>×</button></div>
+      <div class="form-grid">
+        <input type="hidden" name="editing">
+        <label>插件标识<input name="id" required placeholder="dsh-threadmap"></label>
+        <label>名称<input name="name" required></label>
+        <label>插件包来源<select name="sourceKind"><option value="npm">npm 包 spec</option><option value="git">Git 仓库源码（登记时拉取一次）</option><option value="local">本地开发源码目录</option></select></label>
+        <label data-plugin-source="npm">交给 DSH 安装的包 spec<input name="spec" placeholder="dsh-threadmap@0.2.0"></label>
+        <label data-plugin-source="git" hidden>Git 仓库地址<input name="gitLocation" placeholder="https://github.com/owner/plugin.git"></label>
+        <label data-plugin-source="git" hidden>Git Tag / Commit<input name="sourceRef" value="HEAD"></label>
+        <label data-plugin-source="local" hidden>本地插件源码路径<input name="localLocation" placeholder="D:\Projects\dsh-plugin"></label>
+        <label>包名（可选）<input name="packageName" placeholder="dsh-threadmap"></label>
+        <label>兼容的 DSH 版本<select name="versions" multiple required></select><span class="field-help">实例创建时只会显示与其 DSH 版本匹配的插件；按住 Ctrl 可多选。</span></label>
+        <label>说明<textarea name="description" rows="3"></textarea></label>
+      </div>
+      <div class="explain-box"><strong>统一安装流程</strong><p id="plugin-source-help">npm 来源只保存包 spec。构建实例时，管理器调用目标 DSH 版本的插件安装命令，将它安装到该实例自己的 Profile。</p><p>Git 与本地源码不会改成另一套安装机制：管理器先制作实例专属快照，再把快照路径交给同一个 DSH 插件安装命令。</p></div>
+      <div class="dialog-actions"><button type="button" data-close>取消</button><button class="primary" type="submit">登记插件</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="version-dialog" class="wide-dialog">
+    <form id="version-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">DSH VERSION SOURCE</p><h2>登记自定义 DSH 版本</h2></div><button type="button" class="icon" data-close>×</button></div>
+      <div class="form-grid two">
+        <input type="hidden" name="editing">
+        <label>版本标识<input name="id" required placeholder="dsh-0.1.6-alpha.1"></label>
+        <label>显示名称<input name="name" required placeholder="DSH 0.1.6-alpha.1"></label>
+        <label>源码基线来源<select name="sourceKind"><option value="local-git">本地 Git 仓库（构建不联网）</option><option value="git">远程 Git 地址（每次构建访问远程）</option></select></label>
+        <label>Tag / Commit<input name="sourceRef" required></label>
+        <label class="span-two">仓库地址或本地路径<input name="sourceLocation" required placeholder="https://github.com/deepseek-ai/deepseek-harness.git"></label>
+      </div>
+      <p id="version-source-help" class="hint">实例构建时从这个本地仓库创建独立副本，不访问 GitHub。官方 Tag 请优先使用页面上的“拉取到本地”，无需重复登记。</p>
+      <details><summary>高级命令适配器</summary><label>Recipes JSON<textarea name="recipes" rows="12" spellcheck="false"></textarea></label></details>
+      <p class="hint">登记版本不会创建或安装实例。它把“精确源码基线”和“准备、启动、插件安装/卸载命令”保存成可复用适配器，供多个实例选择。</p>
+      <div class="dialog-actions"><button type="button" data-close>取消</button><button class="primary" type="submit">登记版本</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="log-dialog" class="log-dialog">
+    <div class="dialog-heading"><div><p class="eyebrow">LOG</p><h2 id="log-title">环境日志</h2></div><button type="button" class="icon" data-close>×</button></div>
+    <div class="log-tabs"><button data-log-kind="runtime" class="active">运行日志</button><button data-log-kind="build">构建日志</button></div>
+    <pre id="log-content">正在读取…</pre>
+  </dialog>
+
+  <dialog id="remove-dialog" class="confirm-dialog">
+    <div class="dialog-content">
+      <div class="dialog-heading"><div><p class="eyebrow">INSTANCE-ONLY UNINSTALL</p><h2 id="remove-title">卸载扩展</h2></div><button type="button" class="icon" data-close aria-label="关闭">×</button></div>
+      <p id="remove-summary"></p>
+      <p id="remove-detail" class="hint"></p>
+      <div class="dialog-actions"><button type="button" data-close>取消</button><button id="confirm-remove" class="danger" type="button">确认卸载</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="environment-delete-dialog" class="confirm-dialog">
+    <div class="dialog-content">
+      <div class="dialog-heading"><div><p class="eyebrow">INSTANCE DELETE</p><h2 id="environment-delete-title">删除实例</h2></div><button type="button" class="icon" data-close aria-label="关闭">×</button></div>
+      <div class="delete-options">
+        <label><input type="radio" name="deleteMode" value="archive" checked><span><strong>归档实例（推荐）</strong><br><span class="meta">从管理列表移除，将完整实例目录移动到 archives，之后可以人工恢复。</span></span></label>
+        <label><input type="radio" name="deleteMode" value="purge"><span><strong>彻底删除</strong><br><span class="meta">永久删除源码、Session、设置、凭据、插件、缓存和日志。</span></span></label>
+      </div>
+      <div class="dialog-actions"><button type="button" data-close>取消</button><button id="confirm-environment-delete" class="danger" type="button">确认删除</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="catalog-delete-dialog" class="confirm-dialog">
+    <div class="dialog-content">
+      <div class="dialog-heading"><div><p class="eyebrow">CATALOG DELETE</p><h2 id="catalog-delete-title">删除目录项</h2></div><button type="button" class="icon" data-close aria-label="关闭">×</button></div>
+      <p id="catalog-delete-summary"></p>
+      <div class="dialog-actions"><button type="button" data-close>取消</button><button id="confirm-catalog-delete" class="danger" type="button">确认删除</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="source-dialog" class="wide-dialog source-dialog">
+    <div class="dialog-content">
+      <div class="dialog-heading"><div><p class="eyebrow">READ-ONLY SOURCE</p><h2 id="source-title">版本源码</h2></div><button type="button" class="icon" data-close aria-label="关闭">×</button></div>
+      <div class="source-toolbar"><button id="source-up" type="button">上一级</button><code id="source-path">/</code></div>
+      <div id="source-content" class="source-content"></div>
+    </div>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

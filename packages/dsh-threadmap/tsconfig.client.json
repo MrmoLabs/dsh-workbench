@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.client.tsbuildinfo",
+    "jsx": "react-jsx",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"]
+  },
+  "files": [
+    "src/types.ts",
+    "src/client/index.ts",
+    "src/client/compat.ts",
+    "src/client/definition.ts",
+    "src/client/locales.ts",
+    "src/client/model.ts",
+    "src/client/styles.ts",
+    "src/client/ThreadMapPane.tsx",
+    "src/client/ThreadMapTitle.tsx"
+  ]
+}
