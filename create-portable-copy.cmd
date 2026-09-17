@@ -2,10 +2,13 @@
 setlocal
 cd /d "%~dp0"
 
-if "%~1"=="" (
-  echo Usage: create-portable-copy.cmd ^<destination-absolute-path^>
-  exit /b 2
+set "DESTINATION=%~1"
+set "INTERACTIVE="
+if not defined DESTINATION (
+  set "INTERACTIVE=1"
+  set /p "DESTINATION=Portable copy destination, for example E:\DSH-Manager: "
 )
+if not defined DESTINATION exit /b 2
 
 where node.exe >nul 2>nul
 if errorlevel 1 (
@@ -13,4 +16,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-node.exe scripts\create-portable-copy.mjs "%~1"
+node.exe scripts\create-portable-copy.mjs "%DESTINATION%"
+set "RESULT=%ERRORLEVEL%"
+if defined INTERACTIVE pause
+exit /b %RESULT%
