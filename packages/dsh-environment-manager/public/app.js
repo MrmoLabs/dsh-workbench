@@ -46,7 +46,7 @@ function formatTime(value) {
 }
 
 function statusLabel(status) {
-  return ({ running: '运行中', stopped: '已停止', unbuilt: '未构建', outdated: '待重建' })[status] ?? status
+  return ({ running: '运行中', stopped: '已停止', unbuilt: '未构建', outdated: '待重建', 'plugins-outdated': '插件待同步' })[status] ?? status
 }
 
 function versionName(id) {
@@ -102,7 +102,7 @@ function renderOfficialTags() {
     const adapter = tag.adapterStatus === 'inherited' ? '<span class="badge review">适配器待复核</span>' : ''
     return `<div class="tag-row">
       <div class="tag-main"><strong>${esc(tag.tag)}</strong><p class="meta">${esc(tag.commit.slice(0, 12))} · ${esc(tag.id)}</p></div>
-      <div class="tag-actions">${badge}${adapter}${tag.adapterStatus === 'inherited' ? `<button data-review-version="${esc(tag.id)}">复核适配器</button>` : ''}<button data-download-tag="${esc(tag.tag)}" ${tag.downloaded || downloadJob ? 'disabled' : ''}>${downloadJob ? jobStatusLabel(downloadJob.status) : tag.downloaded ? '无需重复拉取' : '拉取并登记本地基线'}</button></div>
+      <div class="tag-actions">${badge}${adapter}${tag.adapterStatus === 'inherited' ? `<button data-review-version="${esc(tag.id)}">复核适配器</button>` : ''}<button data-download-tag="${esc(tag.tag)}" ${tag.downloaded || downloadJob ? 'disabled' : ''}>${downloadJob ? jobStatusLabel(downloadJob.status, downloadJob.type) : tag.downloaded ? '无需重复拉取' : '拉取并登记本地基线'}</button></div>
     </div>`
   }).join('')
 }
@@ -142,7 +142,7 @@ function renderEnvironments() {
       <div class="card-actions">
         <button data-action="edit">配置 / 增减扩展</button>
         <button data-action="duplicate">复制实例</button>
-        <button data-action="build">${environment.build ? '重建' : '构建'}</button>
+        <button data-action="${environment.status === 'plugins-outdated' ? 'sync-plugins' : 'build'}">${environment.status === 'plugins-outdated' ? '同步插件' : environment.build ? '重建' : '构建'}</button>
         <button data-action="start" ${startDisabled ? 'disabled' : ''}>启动</button>
         <button data-action="stop" ${running ? '' : 'disabled'}>停止</button>
         <button data-action="open" ${running ? '' : 'disabled'}>打开</button>
@@ -198,12 +198,13 @@ function pluginSourceLabel(item) {
 }
 
 function renderActivity() {
-  $('#job-list').innerHTML = state.data.jobs.map(job => `<div class="timeline-item ${esc(job.status)}"><span class="timeline-dot"></span><div><p><strong>${esc(job.type)}</strong> · ${esc(job.subject)} · ${esc(jobStatusLabel(job.status))}</p><p class="meta">${esc(job.lines.at(-1) || job.error || job.status)}</p>${job.progress !== undefined ? `<div class="job-progress"><progress max="100" value="${esc(job.progress)}"></progress><span>${esc(job.phase || 'Git')} · ${esc(job.progress)}%</span></div>` : ''}${jobControls(job)}<time>${formatTime(job.updatedAt)}</time></div></div>`).join('') || '<p class="meta">暂无后台任务</p>'
+  $('#job-list').innerHTML = state.data.jobs.map(job => `<div class="timeline-item ${esc(job.status)}"><span class="timeline-dot"></span><div><p><strong>${esc(job.type)}</strong> · ${esc(job.subject)} · ${esc(jobStatusLabel(job.status, job.type))}</p><p class="meta">${esc(job.lines.at(-1) || job.error || job.status)}</p>${job.progress !== undefined ? `<div class="job-progress"><progress max="100" value="${esc(job.progress)}"></progress><span>${esc(job.phase || 'Git')} · ${esc(job.progress)}%</span></div>` : ''}${jobControls(job)}<time>${formatTime(job.updatedAt)}</time></div></div>`).join('') || '<p class="meta">暂无后台任务</p>'
   $('#activity-list').innerHTML = state.data.activity.map(item => `<div class="timeline-item"><span class="timeline-dot"></span><div><p>${esc(item.message)}</p><time>${formatTime(item.at)}</time></div></div>`).join('') || '<p class="meta">暂无操作记录</p>'
 }
 
-function jobStatusLabel(status) {
-  return ({ running: '正在下载…', pausing: '正在暂停…', paused: '已暂停', cancelling: '正在取消…', cancelled: '已取消', succeeded: '已完成', failed: '失败' })[status] ?? status
+function jobStatusLabel(status, type) {
+  if (status === 'running') return type === 'official-download' ? '正在下载…' : '正在执行…'
+  return ({ pausing: '正在暂停…', paused: '已暂停', cancelling: '正在取消…', cancelled: '已取消', succeeded: '已完成', failed: '失败' })[status] ?? status
 }
 
 function jobControls(job) {
@@ -375,7 +376,7 @@ async function saveEnvironment(event) {
   await api('/api/environments', { method: 'POST', body: JSON.stringify(payload) })
   $('#environment-dialog').close()
   const changedBuiltEnvironment = Boolean(form.elements.editing.value && state.data.environments.find(item => item.id === form.elements.editing.value)?.build)
-  toast(changedBuiltEnvironment ? '实例配置已保存；扩展组合变化后请点击“重建”使其生效' : '实例配置已保存；点击“构建”安装所选补丁与插件')
+  toast(changedBuiltEnvironment ? '实例配置已保存；只改插件时点击“同步插件”，补丁变化才需要重建' : '实例配置已保存；点击“构建”安装所选补丁与插件')
   await refresh({ quiet: true })
 }
 
@@ -393,6 +394,10 @@ async function environmentAction(card, action) {
     toast(version?.source?.kind === 'local-git'
       ? '构建已开始：从本地源码基线创建实例副本，不会重新访问 GitHub'
       : '构建已开始：此版本登记的是远程 Git 来源，构建会访问远程仓库')
+    switchTab('activity')
+  } else if (action === 'sync-plugins') {
+    await api(`/api/environments/${encodeURIComponent(id)}/plugins/sync`, { method: 'POST' })
+    toast('插件同步已开始：只更新此实例的 Profile，不重建 DSH 源码')
     switchTab('activity')
   } else {
     await api(`/api/environments/${encodeURIComponent(id)}/${action}`, { method: 'POST' })
@@ -453,7 +458,7 @@ function showRemoveDialog(environment, kind, extensionId) {
   $('#remove-detail').textContent = environment.build
     ? kind === 'patches'
       ? '确认后会从官方干净基线自动重建此实例，不会对现有源码做反向强拆。'
-      : '确认后会从此实例的 Profile 中移除插件，并从官方干净基线自动重建；此实例的数据目录会保留。'
+      : '确认后只会从此实例的 Profile 中移除插件；不会重建或重新下载 DSH 源码。'
     : '此实例尚未构建，确认后只会更新它的配置。'
   $('#remove-dialog').showModal()
 }
@@ -467,7 +472,7 @@ async function confirmRemoval() {
     const result = await api(`/api/environments/${encodeURIComponent(pending.environmentId)}/${pending.kind}/${encodeURIComponent(pending.extensionId)}`, { method: 'DELETE' })
     $('#remove-dialog').close()
     state.pendingRemoval = null
-    toast(result.job ? '卸载任务已开始，实例将自动重建' : '已从未构建实例中移除')
+    toast(result.job ? (pending.kind === 'plugins' ? '插件卸载已开始：只更新实例 Profile' : '补丁卸载已开始：实例将自动重建') : '已从未构建实例中移除')
     await refresh({ quiet: true })
     if (result.job) switchTab('activity')
   } finally {

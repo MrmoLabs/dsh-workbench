@@ -1,5 +1,5 @@
 import { cp, mkdir, readFile, rename, rm } from 'node:fs/promises'
-import { join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { createServer } from 'node:net'
 import { materializeRecipe, isProcessRunning, runCommand, spawnDetached, stopProcessTree } from '../core/command.mjs'
 import { SharedCacheManager } from '../core/shared-cache.mjs'
@@ -33,18 +33,19 @@ export class EnvironmentManager {
     const pid = environment.process?.pid
     if (isProcessRunning(pid)) return 'running'
     if (!environment.build) return 'unbuilt'
-    const builtPatchIds = environment.build.patches.map(item => item.id)
-    const builtPluginIds = environment.build.plugins.map(item => item.id)
+    const builtPatchIds = (environment.build.patches ?? []).map(item => item.id)
+    const builtPluginIds = (environment.build.plugins ?? []).map(item => item.id)
     const version = this.store.findVersion(environment.versionId)
     const currentPatches = environment.patchIds.map(id => this.store.get().catalog.patches.find(item => item.id === id))
     const currentPlugins = environment.pluginIds.map(id => this.store.get().catalog.plugins.find(item => item.id === id))
-    const current = environment.build.versionId === environment.versionId
+    const coreCurrent = environment.build.versionId === environment.versionId
       && environment.build.sourceRef === version.source.ref
       && JSON.stringify(builtPatchIds) === JSON.stringify(environment.patchIds)
-      && JSON.stringify(builtPluginIds) === JSON.stringify(environment.pluginIds)
       && currentPatches.every((item, index) => item && environment.build.patches[index]?.sha256 === item.sha256)
+    if (!coreCurrent) return 'outdated'
+    const pluginsCurrent = JSON.stringify(builtPluginIds) === JSON.stringify(environment.pluginIds)
       && currentPlugins.every((item, index) => item && environment.build.plugins[index]?.catalogSignature === pluginSignature(item))
-    return current ? 'stopped' : 'outdated'
+    return pluginsCurrent ? 'stopped' : 'plugins-outdated'
   }
 
   variables(environment, paths, pluginSpec = '', pluginName = '') {
@@ -247,6 +248,128 @@ export class EnvironmentManager {
     }
   }
 
+  async syncPlugins(environmentId, log = () => {}) {
+    const environment = this.store.findEnvironment(environmentId)
+    const status = this.status(environment)
+    if (status === 'running') throw new Error('请先停止实例再同步插件')
+    if (status === 'unbuilt') throw new Error('环境尚未构建，请先完成首次构建')
+    if (status === 'outdated') throw new Error('DSH 版本或补丁已变化，需要重新构建')
+    if (status === 'stopped') {
+      log('插件配置已经是最新状态，无需重复安装')
+      return
+    }
+    const version = this.store.findVersion(environment.versionId)
+    if (version.adapterStatus === 'inherited') {
+      throw new Error(`${version.name} 的命令适配器尚未复核，请先在“版本与扩展”中完成复核`)
+    }
+    const selection = this.store.validateSelection(environment.versionId, environment.patchIds, environment.pluginIds)
+    const paths = this.paths(environment)
+    if (!(await exists(paths.source)) || !(await exists(paths.buildManifest))) throw new Error('实例构建文件不完整，需要重新构建')
+
+    const commandPaths = { ...paths, store: await this.resolveProfileStore(paths, environment, log) }
+    const staging = assertInside(paths.root, join(paths.root, `.staging-plugins-${makeId()}`), '插件同步临时目录')
+    const stagingPlugins = join(staging, 'plugins')
+    const previousPlugins = assertInside(paths.root, join(paths.root, `.previous-plugins-${Date.now()}`), '旧插件目录')
+    let pluginsBackedUp = false
+    let pluginsSwapped = false
+    await mkdir(staging, { recursive: true })
+    try {
+      const pluginDetails = await this.preparePluginSnapshots(selection.plugins, stagingPlugins, paths.plugins, log)
+      if (await exists(paths.plugins)) {
+        await rename(paths.plugins, previousPlugins)
+        pluginsBackedUp = true
+      }
+      await rename(stagingPlugins, paths.plugins)
+      pluginsSwapped = true
+      await this.ensureRuntimeDirectories(paths)
+
+      const configured = new Map(selection.plugins.map(item => [item.id, item]))
+      const installed = new Map((environment.build.plugins ?? []).map(item => [item.id, item]))
+      const removed = [...installed.values()].filter(item => !configured.has(item.id))
+      const changed = selection.plugins.filter(item => {
+        const previous = installed.get(item.id)
+        return !previous || previous.catalogSignature !== pluginSignature(item)
+      })
+      const replacedIds = new Set(changed.filter(item => installed.has(item.id)).map(item => item.id))
+
+      for (const plugin of [...removed, ...[...installed.values()].filter(item => replacedIds.has(item.id))]) {
+        if (!version.recipes?.pluginRemove) throw new Error(`${version.name} 没有配置插件卸载命令`)
+        const packageName = plugin.packageName
+          || this.store.get().catalog.plugins.find(item => item.id === plugin.id)?.packageName
+          || inferPackageName(plugin.sourceSpec)
+        if (!packageName) throw new Error(`无法确定插件 ${plugin.id} 的包名，请在插件目录中补充 packageName 后重试`)
+        log(`从实例 Profile 卸载插件 ${plugin.id}`)
+        await runCommand(materializeRecipe(version.recipes.pluginRemove, this.variables(environment, commandPaths, '', packageName)), {
+          cwd: paths.source,
+          env: this.runtimeEnvironment(paths),
+          logFile: paths.buildLog,
+          onLine: log,
+        })
+      }
+      for (const plugin of changed) {
+        if (!version.recipes?.pluginAdd) throw new Error(`${version.name} 没有配置插件安装命令`)
+        log(`向实例 Profile 安装插件 ${plugin.name}`)
+        await runCommand(materializeRecipe(version.recipes.pluginAdd, this.variables(environment, commandPaths, pluginDetails.get(plugin.id).installSpec)), {
+          cwd: paths.source,
+          env: this.runtimeEnvironment(paths),
+          logFile: paths.buildLog,
+          onLine: log,
+        })
+      }
+
+      const syncedAt = nowIso()
+      const manifest = {
+        ...environment.build,
+        schemaVersion: Math.max(2, environment.build.schemaVersion ?? 1),
+        plugins: selection.plugins.map(item => ({
+          id: item.id,
+          sourceSpec: item.spec,
+          installSpec: pluginDetails.get(item.id).installSpec,
+          packageName: pluginDetails.get(item.id).packageName,
+          isolatedSnapshot: pluginDetails.get(item.id).isolatedSnapshot,
+          catalogSignature: pluginSignature(item),
+        })),
+        pluginsSyncedAt: syncedAt,
+      }
+      await writeJsonAtomic(paths.buildManifest, manifest)
+      environment.build = manifest
+      environment.updatedAt = syncedAt
+      await this.store.record('environment.plugins-synced', `${environment.name} 插件已同步`, environment.id)
+      await rm(previousPlugins, { recursive: true, force: true }).catch(error => log(`旧插件快照稍后可清理：${error.message}`))
+      log('插件同步完成；未重新下载或构建 DSH 源码')
+    } catch (error) {
+      if (pluginsSwapped) await rm(paths.plugins, { recursive: true, force: true })
+      if (pluginsBackedUp && await exists(previousPlugins)) await rename(previousPlugins, paths.plugins)
+      throw error
+    } finally {
+      await rm(staging, { recursive: true, force: true })
+    }
+  }
+
+  async resolveProfileStore(paths, environment, log = () => {}) {
+    const modulesFile = join(paths.home, 'profiles', environment.profile, 'node_modules', '.modules.yaml')
+    if (await exists(modulesFile)) {
+      try {
+        const metadata = JSON.parse(await readFile(modulesFile, 'utf8'))
+        if (metadata.storeDir) {
+          const storeDir = /^v\d+$/i.test(basename(metadata.storeDir)) ? dirname(metadata.storeDir) : metadata.storeDir
+          if (await exists(storeDir)) {
+            if (resolve(storeDir) !== resolve(paths.store)) log(`复用该实例 Profile 已绑定的 pnpm Store：${storeDir}`)
+            return storeDir
+          }
+        }
+      } catch {
+        // Older pnpm versions may write YAML instead of JSON; use manifest fallback below.
+      }
+    }
+    const legacyStore = environment.build?.isolation?.store
+    if (legacyStore && await exists(legacyStore)) {
+      log(`复用该实例原有的 pnpm Store：${legacyStore}`)
+      return legacyStore
+    }
+    return paths.store
+  }
+
   async preparePluginSnapshots(plugins, stagingPlugins, finalPlugins, log = () => {}) {
     await mkdir(stagingPlugins, { recursive: true })
     const details = new Map()
@@ -334,7 +457,8 @@ export class EnvironmentManager {
   async start(environmentId) {
     const environment = this.store.findEnvironment(environmentId)
     if (this.status(environment) === 'running') return environment.process
-    if (this.status(environment) === 'outdated') throw new Error('环境配置已变化，请先重新构建')
+    if (this.status(environment) === 'outdated') throw new Error('DSH 版本或补丁已变化，请先重新构建')
+    if (this.status(environment) === 'plugins-outdated') throw new Error('插件配置已变化，请先同步插件')
     const paths = this.paths(environment)
     if (!(await exists(paths.buildManifest)) || !(await exists(paths.source))) {
       throw new Error('环境尚未构建')

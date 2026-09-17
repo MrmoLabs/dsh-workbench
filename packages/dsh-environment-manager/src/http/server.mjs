@@ -140,9 +140,14 @@ async function handleApi(request, response, url, context) {
       return
     }
     const label = kind === 'patches' ? '补丁' : '插件'
-    const job = jobs.create('extension-uninstall', environment.id, async log => {
-      log(`卸载${label} ${extensionId}：从干净基线重建实例`)
-      await manager.build(environment.id, { prepare: true }, log)
+    const job = jobs.create(kind === 'plugins' ? 'plugin-sync' : 'build', environment.id, async log => {
+      if (kind === 'plugins') {
+        log(`卸载${label} ${extensionId}：只更新实例 Profile`)
+        await manager.syncPlugins(environment.id, log)
+      } else {
+        log(`卸载${label} ${extensionId}：补丁改变了 DSH 源码，需要从干净基线重建`)
+        await manager.build(environment.id, { prepare: true }, log)
+      }
     })
     send(response, 202, { environment, job })
     return
@@ -151,6 +156,12 @@ async function handleApi(request, response, url, context) {
     const environment = store.findEnvironment(parts[2])
     const options = await readBody(request)
     const job = jobs.create('build', environment.id, log => manager.build(environment.id, options, log))
+    send(response, 202, job)
+    return
+  }
+  if (method === 'POST' && parts[1] === 'environments' && parts[2] && parts[3] === 'plugins' && parts[4] === 'sync') {
+    const environment = store.findEnvironment(parts[2])
+    const job = jobs.create('plugin-sync', environment.id, log => manager.syncPlugins(environment.id, log))
     send(response, 202, job)
     return
   }

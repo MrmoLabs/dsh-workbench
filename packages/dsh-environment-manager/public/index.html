@@ -102,7 +102,7 @@
       </div>
       <fieldset><legend>为此实例启用兼容补丁</legend><div id="environment-patches" class="check-list"></div></fieldset>
       <fieldset><legend>为此实例安装兼容插件</legend><div id="environment-plugins" class="check-list"></div></fieldset>
-      <p class="hint">这里只显示与所选 DSH 版本兼容的扩展。已构建实例新增或取消勾选后会变为“待重建”；实例卡片也可直接卸载单个扩展。</p>
+      <p class="hint">这里只显示与所选 DSH 版本兼容的扩展。已构建实例只增减插件时会变为“插件待同步”，无需重建 DSH；补丁变化才需要重建。实例卡片也可直接卸载单个扩展。</p>
       <p class="hint">每个实例拥有独立的 DSH_HOME、插件快照、缓存、临时目录、端口和进程。保存配置不会修改源码基线或其他实例。</p>
       <div class="dialog-actions"><button type="button" data-close>取消</button><button class="primary" type="submit">保存实例</button></div>
     </form>

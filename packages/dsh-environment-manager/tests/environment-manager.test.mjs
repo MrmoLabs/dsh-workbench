@@ -92,13 +92,15 @@ test('build creates a clean clone and applies the selected immutable patch', asy
     assert.equal(store.findEnvironment('test-env').build.sourceRef, commit)
     const catalogPlugin = store.get().catalog.plugins.find(item => item.id === 'local-plugin')
     catalogPlugin.packageName = 'local-plugin-renamed'
-    assert.equal(manager.status(store.findEnvironment('test-env')), 'outdated')
+    assert.equal(manager.status(store.findEnvironment('test-env')), 'plugins-outdated')
     catalogPlugin.packageName = 'local-plugin'
     assert.equal(manager.status(store.findEnvironment('test-env')), 'stopped')
 
     await store.removeEnvironmentExtension('test-env', 'plugins', 'local-plugin')
-    assert.equal(manager.status(store.findEnvironment('test-env')), 'outdated')
-    await manager.build('test-env', { prepare: false })
+    assert.equal(manager.status(store.findEnvironment('test-env')), 'plugins-outdated')
+    await writeFile(join(paths.source, 'prepare-one.txt'), 'must-not-rebuild')
+    await manager.syncPlugins('test-env')
+    assert.equal(await readFile(join(paths.source, 'prepare-one.txt'), 'utf8'), 'must-not-rebuild')
     assert.equal(await readFile(join(paths.source, 'removed-plugin.txt'), 'utf8'), 'local-plugin')
     assert.deepEqual(store.findEnvironment('test-env').build.plugins, [])
     await assert.rejects(stat(join(paths.plugins, 'local-plugin')), /ENOENT/)
