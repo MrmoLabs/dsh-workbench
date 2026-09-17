@@ -32,6 +32,14 @@ export class EnvironmentManager {
   status(environment) {
     const pid = environment.process?.pid
     if (isProcessRunning(pid)) return 'running'
+    const drift = this.configurationDrift(environment)
+    if (drift === 'unbuilt') return 'unbuilt'
+    if (drift === 'core') return 'outdated'
+    if (drift === 'plugins') return 'plugins-outdated'
+    return 'stopped'
+  }
+
+  configurationDrift(environment) {
     if (!environment.build) return 'unbuilt'
     const builtPatchIds = (environment.build.patches ?? []).map(item => item.id)
     const builtPluginIds = (environment.build.plugins ?? []).map(item => item.id)
@@ -42,10 +50,10 @@ export class EnvironmentManager {
       && environment.build.sourceRef === version.source.ref
       && JSON.stringify(builtPatchIds) === JSON.stringify(environment.patchIds)
       && currentPatches.every((item, index) => item && environment.build.patches[index]?.sha256 === item.sha256)
-    if (!coreCurrent) return 'outdated'
+    if (!coreCurrent) return 'core'
     const pluginsCurrent = JSON.stringify(builtPluginIds) === JSON.stringify(environment.pluginIds)
       && currentPlugins.every((item, index) => item && environment.build.plugins[index]?.catalogSignature === pluginSignature(item))
-    return pluginsCurrent ? 'stopped' : 'plugins-outdated'
+    return pluginsCurrent ? 'current' : 'plugins'
   }
 
   variables(environment, paths, pluginSpec = '', pluginName = '') {

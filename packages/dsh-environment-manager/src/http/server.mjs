@@ -81,7 +81,11 @@ async function handleApi(request, response, url, context) {
           }
         }),
       },
-      environments: state.environments.map(item => ({ ...item, status: manager.status(item) })),
+      environments: state.environments.map(item => ({
+        ...item,
+        status: manager.status(item),
+        configurationDrift: manager.configurationDrift(item),
+      })),
       activity: state.activity,
       jobs: jobs.list(),
       dataRoot: store.dataRoot,

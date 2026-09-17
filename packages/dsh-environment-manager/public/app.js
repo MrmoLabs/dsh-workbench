@@ -127,9 +127,11 @@ function renderEnvironments() {
   target.innerHTML = state.data.environments.map(environment => {
     const running = environment.status === 'running'
     const startDisabled = !['stopped'].includes(environment.status)
+    const pluginSyncPending = environment.configurationDrift === 'plugins'
+    const coreRebuildPending = environment.configurationDrift === 'core'
     const version = state.data.catalog.versions.find(item => item.id === environment.versionId)
     return `<article class="environment-card" data-environment="${esc(environment.id)}">
-      <header><div><h3>${esc(environment.name)}</h3><div class="meta">${esc(environment.id)}</div></div><span class="status ${esc(environment.status)}">${statusLabel(environment.status)}</span></header>
+      <header><div><h3>${esc(environment.name)}</h3><div class="meta">${esc(environment.id)}</div></div><div><span class="status ${esc(environment.status)}">${statusLabel(environment.status)}</span>${running && pluginSyncPending ? '<span class="badge review">插件待同步</span>' : ''}${running && coreRebuildPending ? '<span class="badge review">配置待重建</span>' : ''}</div></header>
       <dl class="environment-details">
         <div><dt>DSH 版本</dt><dd>${esc(versionName(environment.versionId))}</dd></div>
         <div><dt>构建源码</dt><dd>${esc(versionSourceSummary(version))}</dd></div>
@@ -142,7 +144,7 @@ function renderEnvironments() {
       <div class="card-actions">
         <button data-action="edit">配置 / 增减扩展</button>
         <button data-action="duplicate">复制实例</button>
-        <button data-action="${environment.status === 'plugins-outdated' ? 'sync-plugins' : 'build'}">${environment.status === 'plugins-outdated' ? '同步插件' : environment.build ? '重建' : '构建'}</button>
+        <button data-action="${pluginSyncPending ? 'sync-plugins' : 'build'}" ${running ? 'disabled' : ''} title="${running && pluginSyncPending ? '请先停止实例，再同步插件' : running && coreRebuildPending ? '请先停止实例，再重新构建' : ''}">${pluginSyncPending ? '同步插件' : environment.build ? '重建' : '构建'}</button>
         <button data-action="start" ${startDisabled ? 'disabled' : ''}>启动</button>
         <button data-action="stop" ${running ? '' : 'disabled'}>停止</button>
         <button data-action="open" ${running ? '' : 'disabled'}>打开</button>

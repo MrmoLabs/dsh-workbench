@@ -98,6 +98,11 @@ test('build creates a clean clone and applies the selected immutable patch', asy
 
     await store.removeEnvironmentExtension('test-env', 'plugins', 'local-plugin')
     assert.equal(manager.status(store.findEnvironment('test-env')), 'plugins-outdated')
+    assert.equal(manager.configurationDrift(store.findEnvironment('test-env')), 'plugins')
+    store.findEnvironment('test-env').process = { pid: process.pid }
+    assert.equal(manager.status(store.findEnvironment('test-env')), 'running')
+    assert.equal(manager.configurationDrift(store.findEnvironment('test-env')), 'plugins')
+    store.findEnvironment('test-env').process = undefined
     await writeFile(join(paths.source, 'prepare-one.txt'), 'must-not-rebuild')
     await manager.syncPlugins('test-env')
     assert.equal(await readFile(join(paths.source, 'prepare-one.txt'), 'utf8'), 'must-not-rebuild')
