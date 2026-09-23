@@ -1,41 +1,104 @@
-# ThreadMap Environment Manager
+# ThreadMap and the DSH Environment Manager
 
-ThreadMap turns DeepSeek Harness conversations into a branchable, navigable question-and-answer tree. This repository includes the ThreadMap plugin, exact-version DSH patches, and a local environment manager that keeps multiple DSH versions and plugin combinations isolated.
+ThreadMap turns DeepSeek Harness (DSH) conversations into a branchable, navigable question-and-answer tree. This repository includes the ThreadMap plugin, exact-version compatibility patches, and a local environment manager for assembling, running, and moving isolated DSH instances.
+
+[简体中文](README.zh-CN.md) · [Manager guide](packages/dsh-environment-manager/README.md) · [Contributing](CONTRIBUTING.md)
+
+## Why this repository exists
+
+ThreadMap relies on DSH extension points for session projection, branch actions, and right-side panels. Those APIs can differ between DSH releases. This project manages an exact DSH source, its matching patch, the ThreadMap plugin, and isolated runtime data as one reproducible combination—without replacing a global `dsh` installation or breaking an older working instance during an upgrade.
+
+## Highlights
+
+- Manage multiple DSH releases with isolated source trees, `DSH_HOME`, profiles, plugins, ports, logs, and processes.
+- Keep built-in ThreadMap DSH releases, exact commits, patches, and immutable SHA-256 registrations.
+- Inherit plugin compatibility for a new DSH release in one operation and mark it pending until verified; patches remain exact-version assets.
+- Register npm, Git, or local-source plugins and attach screenshots, choose a cover, and browse a gallery.
+- Jump directly between plugins, source versions, patches, and cache sections without losing the catalog workflow after an edit.
+- Configure defaults, compatibility policy, official source, and project paths from a dedicated settings page.
+- Store paths relative to the workspace, relative to manager data, or as explicit absolute paths.
+- Create a portable copy containing configuration, plugin media, and user data while rebuilding machine-specific files on the destination.
+- Use the checked-in ThreadMap runtime assets immediately after cloning; a separate plugin compilation is not required to assemble an instance.
+
+## Built-in ThreadMap baselines
+
+| DSH release | Exact source commit | ThreadMap patch |
+| --- | --- | --- |
+| `0.1.5-rc.1` | `183f08e9c6dde7e36cd2318eaee70b0da08fb35e` | `patches/dsh-0.1.5-rc.1-threadmap-hooks.patch` |
+| `0.1.6-alpha.1` | `0a15e36e7f82b6ed45af6fa9759f29b40dcd965d` | `patches/dsh-0.1.6-alpha.1-threadmap-hooks.patch` |
+| `0.1.6-alpha.2` | `ddefc45fbc7f8e46dd73185e68295696d1297887` | `patches/dsh-0.1.6-alpha.2-threadmap-hooks.patch` |
+| `0.1.7-alpha.2` | `00102833dfaee1da9f48a3a8eae9d34005a75218` | `patches/dsh-0.1.7-alpha.2-threadmap-hooks.patch` |
+
+Each patch belongs to its exact DSH baseline. A patch should be regenerated and verified against the clean target commit instead of being declared compatible merely because it still applies.
 
 ## Quick start
 
-Requirements: Git and Node.js `^22.19.0` or `>=24.0.0` (Node.js 23 is not supported).
+Requirements:
+
+- Git
+- Node.js `^22.19.0` or `>=24.0.0`; Node.js 23 is not supported
 
 ```powershell
-git clone <your-fork-or-repository-url> dsh-threadmap
+git clone <your-repository-or-fork-url> dsh-threadmap
 cd dsh-threadmap
-npm install
 npm.cmd run manager
 ```
 
-On Windows, `start-manager.cmd` starts the manager and opens `http://127.0.0.1:3091/`. On macOS or Linux, run `npm run manager` and open that address manually.
+On Windows, `start-manager.cmd` also starts the manager and opens `http://127.0.0.1:3091/`. On macOS or Linux, run `npm run manager` and open that address manually.
 
-The first launch creates local state under `.runtime/environment-manager/`. Use **Source & extension catalog** to download an official DSH tag, then create an isolated instance with the matching built-in ThreadMap patch and plugin. Prebuilt ThreadMap assets are included so a fresh clone can assemble an instance without a separate plugin compilation step. The settings page supports project-relative, data-relative, and absolute paths.
+The manager uses Node.js built-ins, so installing project dependencies is not required for the first launch. It creates local state under `.runtime/environment-manager/`. The recommended flow is:
 
-## Included capabilities
+1. Open **Source & extension catalog** and fetch the required official DSH tag.
+2. Use **Inherit / verify plugins** to establish pending compatibility for a new release in bulk.
+3. Create an instance and select its DSH release, matching patch, ThreadMap plugin, and port.
+4. Build and start the instance, then open its DSH Web page.
+5. After runtime verification, promote plugin compatibility from pending to verified.
 
-- Exact DSH source baselines and immutable patch digests.
-- Built-in ThreadMap patches for the supported DSH releases in `patches/`.
-- Isolated source, `DSH_HOME`, plugins, ports, logs, and processes per instance.
-- Bulk plugin compatibility inheritance for a newly downloaded DSH release, with a pending-verification state.
-- npm, Git, and local plugin sources, plus plugin cover images and screenshot galleries.
-- Portable path encoding and safe portable copies for moving the project to another computer.
-- A browser-based settings page for defaults, paths, compatibility policy, and the official DSH source.
+## Settings and paths
 
-Detailed manager documentation is available in [English](packages/dsh-environment-manager/README.md) and [简体中文](packages/dsh-environment-manager/README.zh.md).
+The settings page manages instance defaults, plugin inheritance policy, appearance, official source metadata, and patch, local-plugin, portable-copy, and shared pnpm-store paths.
 
-## Development
+- **Workspace-relative** paths move with the repository and suit project content such as `patches` and `packages`.
+- **Manager-data-relative** paths move with the manager data directory and suit caches or user data.
+- **Absolute** paths bind to one machine and must be reviewed after moving the project.
+
+## Plugin screenshots
+
+Edit a plugin in the catalog to add PNG, JPEG, or WebP images. A plugin may contain up to six images, each no larger than 5 MB. Select a thumbnail to make it the cover. Media is stored under the manager data root and is included in portable copies.
+
+## Moving to another computer
+
+On Windows:
+
+```powershell
+create-portable-copy.cmd E:\DSH-Manager
+```
+
+The portable copy retains version registrations, patches, plugins, screenshots, instance configuration, and user data. Rebuildable content such as `node_modules`, logs, temporary files, and instance source copies is excluded. Install Git and a supported Node.js release on the destination, start the manager, and rebuild the instances.
+
+## Repository layout
+
+```text
+packages/dsh-threadmap/             ThreadMap source and ready-to-use runtime files
+packages/dsh-environment-manager/   Local environment manager
+patches/                            Exact-version ThreadMap patches for DSH
+scripts/                            Compatibility, generation, and portable-copy tools
+.github/workflows/ci.yml            Cross-platform manager tests
+```
+
+## Development and verification
 
 ```powershell
 npm.cmd run manager:test
 ```
 
-The manager uses only Node.js built-ins and has no front-end build step. Machine state, downloaded sources, caches, source maps, and incremental compiler caches are ignored by Git. The repository intentionally keeps the ThreadMap runtime files required by a fresh clone.
+ThreadMap source development must target one exact DSH release. Set `DSH_TARGET_ROOT` to the source downloaded by the manager or used by the target instance before running its type checks, tests, and compatibility checks. Do not use a different `.reference` release as evidence of compatibility.
+
+Machine state, downloaded source, source maps, and incremental compiler caches are ignored. The repository intentionally keeps only the ThreadMap runtime files required to assemble an instance from a fresh clone.
+
+## Open-source status
+
+The repository contains a local open-source baseline: bilingual documentation, an MIT license, contribution guidance, and CI configuration. Creating the public GitHub repository, configuring its remote, and performing the first push remain explicit maintainer actions.
 
 ## License
 
