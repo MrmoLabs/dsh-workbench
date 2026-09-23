@@ -68,6 +68,7 @@ async function handleApi(request, response, url, context) {
     const state = store.get()
     send(response, 200, {
       schemaVersion: state.schemaVersion,
+      settings: state.settings,
       catalog: state.catalog,
       official: {
         ...state.official,
@@ -194,6 +195,18 @@ async function handleApi(request, response, url, context) {
   }
   if (method === 'POST' && parts[1] === 'catalog' && parts[2] === 'versions' && parts[3] && parts[4] === 'adapter-review') {
     send(response, 200, await store.reviewVersionAdapter(decodeURIComponent(parts[3]), await readBody(request)))
+    return
+  }
+  if (method === 'POST' && parts[1] === 'catalog' && parts[2] === 'versions' && parts[3] && parts[4] === 'plugin-compatibility') {
+    const input = await readBody(request)
+    send(response, 200, {
+      pluginIds: await store.inheritPluginCompatibility(
+        decodeURIComponent(parts[3]),
+        input.sourceVersionId,
+        input.pluginIds,
+        { status: input.status ?? 'pending' },
+      ),
+    })
     return
   }
   if (method === 'POST' && url.pathname === '/api/catalog/patches') {

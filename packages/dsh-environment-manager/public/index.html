@@ -181,6 +181,20 @@
     </form>
   </dialog>
 
+  <dialog id="plugin-compatibility-dialog" class="wide-dialog">
+    <form id="plugin-compatibility-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">PLUGIN MIGRATION</p><h2>继承新版本插件</h2></div><button type="button" class="icon" data-close aria-label="关闭">×</button></div>
+      <input type="hidden" name="targetVersionId">
+      <div class="form-grid two">
+        <label>目标 DSH 版本<input name="targetVersionName" readonly></label>
+        <label>从此版本继承<select name="sourceVersionId"></select></label>
+      </div>
+      <fieldset><legend>批量选择插件</legend><div class="compatibility-selector-toolbar"><span id="plugin-migration-summary"></span><div><button type="button" data-plugin-migration-action="all">全选</button><button type="button" data-plugin-migration-action="none">清空</button></div></div><div id="plugin-migration-list" class="check-list compatibility-version-list"></div></fieldset>
+      <div class="explain-box warning-box"><strong>继承不等于已经验证</strong><p>选中的插件会标记为“待验证”，可用于创建测试实例；补丁不会继承。完成实际运行验证后，可以再次打开这里批量确认兼容。</p></div>
+      <div class="dialog-actions"><button type="button" data-close>取消</button><button type="submit" name="status" value="pending">保存为待验证</button><button class="primary" type="submit" name="status" value="verified">确认已兼容</button></div>
+    </form>
+  </dialog>
+
   <dialog id="log-dialog" class="log-dialog">
     <div class="dialog-heading"><div><p class="eyebrow">LOG</p><h2 id="log-title">环境日志</h2></div><button type="button" class="icon" data-close>×</button></div>
     <div class="log-tabs"><button data-log-kind="runtime" class="active">运行日志</button><button data-log-kind="build">构建日志</button></div>

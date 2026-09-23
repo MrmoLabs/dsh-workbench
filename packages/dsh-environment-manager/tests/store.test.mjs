@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { ManagerStore } from '../src/persistence/store.mjs'
+import { ManagerStore, pluginCompatibility } from '../src/persistence/store.mjs'
 
 test('store creates an isolated environment and detects port collisions', async () => {
   const dataRoot = await mkdtemp(join(tmpdir(), 'dsh-manager-store-'))
@@ -144,6 +144,28 @@ test('adapter review preserves official provenance and legacy commands are migra
     assert.equal(reviewed.officialTag, 'dsh-v1.0.0')
     assert.equal(reviewed.officialCommit, 'abc123')
     assert.ok(reviewed.adapterReviewedAt)
+  } finally {
+    await rm(dataRoot, { recursive: true, force: true })
+  }
+})
+
+test('new DSH versions inherit plugin compatibility as pending in one operation', async () => {
+  const dataRoot = await mkdtemp(join(tmpdir(), 'dsh-manager-plugin-inherit-'))
+  const store = new ManagerStore({ dataRoot, workspaceRoot: join(import.meta.dirname, '..', '..', '..') })
+  try {
+    await store.load()
+    await store.registerVersion({
+      id: 'dsh-next', name: 'DSH Next',
+      source: { kind: 'git', location: 'https://example.invalid/dsh.git', ref: 'next' },
+      recipes: { start: { file: 'node', args: [] } },
+      adapterSourceVersionId: 'dsh-0.1.5-rc.1',
+    })
+    const plugin = store.get().catalog.plugins.find(item => item.id === 'dsh-threadmap-local')
+    assert.equal(pluginCompatibility(plugin, 'dsh-next'), 'pending')
+    assert.doesNotThrow(() => store.validateSelection('dsh-next', [], [plugin.id]))
+
+    await store.inheritPluginCompatibility('dsh-next', 'dsh-0.1.5-rc.1', [plugin.id], { status: 'verified' })
+    assert.equal(pluginCompatibility(plugin, 'dsh-next'), 'verified')
   } finally {
     await rm(dataRoot, { recursive: true, force: true })
   }

@@ -144,6 +144,7 @@ main { padding: 28px 32px 48px; max-width: 1500px; margin: 0 auto; }
 .catalog-item:first-child { border-top: 0; padding-top: 0; }
 .catalog-item strong { display: block; }
 .catalog-item p { margin: 5px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.catalog-item .pending-compatibility { color: var(--warn); }
 .catalog-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .catalog-actions button { padding: 5px 8px; font-size: 11px; }
 .cache-panel { margin-top: 14px; }

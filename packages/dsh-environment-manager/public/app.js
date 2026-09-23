@@ -170,7 +170,7 @@ function renderCatalog() {
     return `<div class="catalog-item" data-catalog-kind="versions" data-catalog-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><div class="badge-row">${sourceBadge}${adapterBadge}</div><p>版本标识：${esc(item.id)}</p><p>精确基线：${esc(item.source.ref)}</p><p>来源：${esc(item.source.location)}</p>${catalogActions('versions', item, true)}</div>`
   }).join('') || '<p class="meta">暂无源码基线</p>'
   $('#patch-list').innerHTML = state.data.catalog.patches.map(item => `<div class="catalog-item" data-catalog-kind="patches" data-catalog-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><p>${esc(item.id)} · 应用顺序 ${esc(item.order)}</p><p>兼容 DSH：${esc(compatibilityLabel(item.versions))}</p><p>SHA-256 ${esc(item.sha256.slice(0, 16))}…</p>${catalogActions('patches', item)}</div>`).join('') || '<p class="meta">暂无补丁</p>'
-  $('#plugin-list').innerHTML = state.data.catalog.plugins.map(item => `<div class="catalog-item" data-catalog-kind="plugins" data-catalog-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><p>${esc(item.id)} · ${esc(pluginSourceLabel(item))}</p><p>安装入口：目标版本的 DSH plugin 命令</p><p>安装内容：${esc(item.spec)}</p><p>兼容 DSH：${esc(compatibilityLabel(item.versions))}</p>${catalogActions('plugins', item)}</div>`).join('') || '<p class="meta">暂无插件</p>'
+  $('#plugin-list').innerHTML = state.data.catalog.plugins.map(item => `<div class="catalog-item" data-catalog-kind="plugins" data-catalog-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><p>${esc(item.id)} · ${esc(pluginSourceLabel(item))}</p><p>安装入口：目标版本的 DSH plugin 命令</p><p>安装内容：${esc(item.spec)}</p><p>已验证：${esc(compatibilityLabel(item.versions))}</p>${item.pendingVersions?.length ? `<p class="pending-compatibility">待验证：${esc(compatibilityLabel(item.pendingVersions))}</p>` : ''}${catalogActions('plugins', item)}</div>`).join('') || '<p class="meta">暂无插件</p>'
 }
 
 function renderSharedCache() {
@@ -195,7 +195,8 @@ function versionSourceSummary(version) {
 
 function catalogActions(kind, item, source = false) {
   const review = kind === 'versions' && item.adapterStatus === 'inherited' ? '<button class="primary" data-catalog-action="review">复核适配器</button>' : ''
-  return `<div class="catalog-actions">${source ? '<button data-catalog-action="source">查看源码</button>' : ''}${review}<button data-catalog-action="edit">编辑</button><button class="danger-quiet" data-catalog-action="delete" ${item.protected ? 'disabled title="内置项目不能删除"' : ''}>删除</button></div>`
+  const migrate = kind === 'versions' ? '<button data-catalog-action="plugins">继承 / 确认插件</button>' : ''
+  return `<div class="catalog-actions">${source ? '<button data-catalog-action="source">查看源码</button>' : ''}${review}${migrate}<button data-catalog-action="edit">编辑</button><button class="danger-quiet" data-catalog-action="delete" ${item.protected ? 'disabled title="内置项目不能删除"' : ''}>删除</button></div>`
 }
 
 function pluginSourceLabel(item) {
@@ -355,7 +356,7 @@ function updateVersionSourceHelp(kind) {
 
 function renderCompatibilityChoices(versionId, environment) {
   const patches = state.data.catalog.patches.filter(item => !item.versions.length || item.versions.includes(versionId))
-  const plugins = state.data.catalog.plugins.filter(item => !item.versions.length || item.versions.includes(versionId))
+  const plugins = state.data.catalog.plugins.filter(item => pluginCompatibility(item, versionId) !== 'unsupported')
   $('#environment-patches').innerHTML = choices('patchIds', patches, environment?.patchIds ?? [])
   $('#environment-plugins').innerHTML = choices('pluginIds', plugins, environment?.pluginIds ?? [])
 }
@@ -363,9 +364,58 @@ function renderCompatibilityChoices(versionId, environment) {
 function choices(name, items, selected) {
   if (!items.length) return '<span class="meta">此版本没有兼容项</span>'
   return items.map(item => {
-    const source = name === 'pluginIds' ? ` · ${pluginSourceLabel(item)}` : ''
+    const compatibility = name === 'pluginIds' && pluginCompatibility(item, $('#environment-form [name=versionId]').value) === 'pending' ? ' · 待验证' : ''
+    const source = name === 'pluginIds' ? ` · ${pluginSourceLabel(item)}${compatibility}` : ''
     return `<label><input type="checkbox" name="${name}" value="${esc(item.id)}" ${selected.includes(item.id) ? 'checked' : ''}><span><strong>${esc(item.name)}</strong><br><span class="meta">${esc(item.description || item.id)}${esc(source)}</span></span></label>`
   }).join('')
+}
+
+function pluginCompatibility(plugin, versionId) {
+  if (plugin.versions?.includes(versionId) || !plugin.versions?.length && !plugin.pendingVersions?.length) return 'verified'
+  if (plugin.pendingVersions?.includes(versionId)) return 'pending'
+  return 'unsupported'
+}
+
+function showPluginCompatibilityDialog(version) {
+  const form = $('#plugin-compatibility-form')
+  form.reset()
+  form.elements.targetVersionId.value = version.id
+  form.elements.targetVersionName.value = version.name
+  const candidates = state.data.catalog.versions.filter(item => item.id !== version.id)
+  form.elements.sourceVersionId.innerHTML = candidates.map(item => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('')
+  form.elements.sourceVersionId.value = version.adapterSourceVersionId && candidates.some(item => item.id === version.adapterSourceVersionId)
+    ? version.adapterSourceVersionId
+    : candidates.at(-1)?.id ?? ''
+  renderPluginMigrationChoices(form)
+  $('#plugin-compatibility-dialog').showModal()
+}
+
+function renderPluginMigrationChoices(form) {
+  const sourceVersionId = form.elements.sourceVersionId.value
+  const targetVersionId = form.elements.targetVersionId.value
+  const plugins = state.data.catalog.plugins.filter(item => pluginCompatibility(item, sourceVersionId) !== 'unsupported')
+  $('#plugin-migration-list').innerHTML = plugins.map(item => `<label><input type="checkbox" name="pluginIds" value="${esc(item.id)}" ${pluginCompatibility(item, targetVersionId) !== 'unsupported' ? 'checked' : ''}><span><strong>${esc(item.name)}</strong><br><span class="meta">${esc(item.description || item.id)} · 当前目标状态：${pluginCompatibility(item, targetVersionId) === 'verified' ? '已验证' : pluginCompatibility(item, targetVersionId) === 'pending' ? '待验证' : '未支持'}</span></span></label>`).join('') || '<span class="meta">来源版本没有可继承插件</span>'
+  updatePluginMigrationSummary()
+}
+
+function updatePluginMigrationSummary() {
+  const inputs = $$('#plugin-migration-list [name=pluginIds]')
+  $('#plugin-migration-summary').textContent = `已选 ${inputs.filter(input => input.checked).length} / ${inputs.length}`
+}
+
+async function savePluginCompatibility(event) {
+  event.preventDefault()
+  const form = event.currentTarget
+  const submitter = event.submitter
+  const pluginIds = selectedValues(form, 'pluginIds')
+  if (!pluginIds.length) throw new Error('请至少选择一个插件')
+  await api(`/api/catalog/versions/${encodeURIComponent(form.elements.targetVersionId.value)}/plugin-compatibility`, {
+    method: 'POST',
+    body: JSON.stringify({ sourceVersionId: form.elements.sourceVersionId.value, pluginIds, status: submitter?.value ?? 'pending' }),
+  })
+  $('#plugin-compatibility-dialog').close()
+  toast(submitter?.value === 'verified' ? '已批量确认插件兼容' : '已批量继承插件并标记为待验证')
+  await refresh({ quiet: true })
 }
 
 function nextPort() {
@@ -644,6 +694,7 @@ document.addEventListener('click', async event => {
     const item = state.data.catalog[kind].find(entry => entry.id === card.dataset.catalogId)
     if (catalogAction.dataset.catalogAction === 'edit') showCatalogDialog(kind, item)
     else if (catalogAction.dataset.catalogAction === 'review') showCatalogDialog(kind, item, { review: true })
+    else if (catalogAction.dataset.catalogAction === 'plugins') showPluginCompatibilityDialog(item)
     else if (catalogAction.dataset.catalogAction === 'delete') showCatalogDelete(kind, item)
     else if (catalogAction.dataset.catalogAction === 'source') openSource(item.id).catch(error => toast(error.message, true))
   }
@@ -698,6 +749,14 @@ for (const form of [$('#patch-form'), $('#plugin-form')]) {
   })
 }
 $('#version-form').addEventListener('submit', event => registerVersion(event).catch(error => toast(error.message, true)))
+$('#plugin-compatibility-form').addEventListener('submit', event => savePluginCompatibility(event).catch(error => toast(error.message, true)))
+$('#plugin-compatibility-form [name=sourceVersionId]').addEventListener('change', event => renderPluginMigrationChoices(event.target.form))
+$('#plugin-migration-list').addEventListener('change', updatePluginMigrationSummary)
+$$('[data-plugin-migration-action]').forEach(button => button.addEventListener('click', () => {
+  const checked = button.dataset.pluginMigrationAction === 'all'
+  $$('#plugin-migration-list [name=pluginIds]').forEach(input => { input.checked = checked })
+  updatePluginMigrationSummary()
+}))
 $('#version-form [name=sourceKind]').addEventListener('change', event => updateVersionSourceHelp(event.target.value))
 $('#refresh').addEventListener('click', () => refresh())
 $('#check-official-tags').addEventListener('click', async event => {

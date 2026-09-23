@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 
 // Stable defaults shared by the CLI, persistence layer, and version catalog.
 
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 export const DEFAULT_HOST = '127.0.0.1'
 export const DEFAULT_PORT = 3091
 
@@ -66,9 +66,23 @@ export function createEmptyState(catalog) {
   return {
     schemaVersion: SCHEMA_VERSION,
     catalog,
+    settings: createDefaultSettings(),
     official: createDefaultOfficialSource(),
     environments: [],
     activity: [],
+  }
+}
+
+export function createDefaultSettings() {
+  return {
+    defaultProfile: 'web',
+    startPort: 3081,
+    pluginCompatibilityPolicy: 'inherit-pending',
+    paths: {
+      patchDirectory: '@workspace/patches',
+      pluginDirectory: '@workspace/packages',
+      portableDirectory: '@workspace/portable-copies',
+    },
   }
 }
 

@@ -1,7 +1,7 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { hostname } from 'node:os'
-import { createDefaultCatalog, createDefaultOfficialSource, createEmptyState, SCHEMA_VERSION } from '../core/defaults.mjs'
+import { createDefaultCatalog, createDefaultOfficialSource, createDefaultSettings, createEmptyState, SCHEMA_VERSION } from '../core/defaults.mjs'
 import { hydrateManagerState, PortablePathCodec, serializeManagerState } from '../core/portable-paths.mjs'
 import { assertId, assertPort, exists, nowIso, writeJsonAtomic } from '../core/util.mjs'
 
@@ -22,7 +22,7 @@ export class ManagerStore {
       return this.state
     }
     const stored = JSON.parse(await readFile(this.stateFile, 'utf8'))
-    if (![1, SCHEMA_VERSION].includes(stored.schemaVersion)) throw new Error(`不支持的管理数据版本：${stored.schemaVersion}`)
+    if (![1, 2, SCHEMA_VERSION].includes(stored.schemaVersion)) throw new Error(`不支持的管理数据版本：${stored.schemaVersion}`)
     const previousOrigin = stored.runtimeOrigin
     stored.schemaVersion = SCHEMA_VERSION
     this.state = hydrateManagerState(stored, this.pathCodec)
@@ -50,6 +50,8 @@ export class ManagerStore {
       })
     }
     this.state.official ??= createDefaultOfficialSource()
+    this.state.settings = mergeSettings(createDefaultSettings(), this.state.settings)
+    for (const plugin of this.state.catalog.plugins ?? []) plugin.pendingVersions ??= []
     this.syncBuiltInCatalog()
     this.migrateLegacyAdapters()
     await this.save()
@@ -131,7 +133,7 @@ export class ManagerStore {
     const plugins = pluginIds.map(id => {
       const item = this.get().catalog.plugins.find(entry => entry.id === id)
       if (!item) throw new Error(`找不到插件：${id}`)
-      if (item.versions?.length && !item.versions.includes(versionId)) {
+      if (pluginCompatibility(item, versionId) === 'unsupported') {
         throw new Error(`插件 ${item.name} 不兼容 ${versionId}`)
       }
       return item
@@ -260,6 +262,11 @@ export class ManagerStore {
     const index = this.get().catalog.versions.findIndex(entry => entry.id === item.id)
     if (index === -1) this.get().catalog.versions.push(item)
     else this.get().catalog.versions[index] = item
+    if (!previous && this.get().settings.pluginCompatibilityPolicy === 'inherit-pending') {
+      const availableSource = this.get().catalog.versions.find(version => version.id === item.adapterSourceVersionId)
+        ?? this.get().catalog.versions.filter(version => version.id !== item.id).at(-1)
+      if (availableSource) await this.inheritPluginCompatibility(item.id, availableSource.id, undefined, { record: false })
+    }
     await this.record('version.registered', `${item.name} 已登记`, item.id)
     return item
   }
@@ -284,6 +291,7 @@ export class ManagerStore {
       packageName: String(input.packageName || '').trim() || undefined,
       source: input.source,
       versions: [...new Set(input.versions ?? [])],
+      pendingVersions: [...new Set(previous?.pendingVersions ?? [])].filter(versionId => !(input.versions ?? []).includes(versionId)),
       protected: previous?.protected ?? Boolean(input.protected),
     }
     if (!item.spec) throw new Error('插件缺少安装 spec')
@@ -295,9 +303,39 @@ export class ManagerStore {
     return item
   }
 
+  async inheritPluginCompatibility(targetVersionId, sourceVersionId, pluginIds, { record = true, status = 'pending' } = {}) {
+    this.findVersion(targetVersionId)
+    if (!['pending', 'verified'].includes(status)) throw new Error('插件兼容状态必须是 pending 或 verified')
+    const source = sourceVersionId ? this.findVersion(sourceVersionId) : undefined
+    const eligible = this.get().catalog.plugins.filter(plugin => {
+      if (pluginIds && !pluginIds.includes(plugin.id)) return false
+      return source ? pluginCompatibility(plugin, source.id) !== 'unsupported' : true
+    })
+    for (const plugin of eligible) {
+      plugin.versions ??= []
+      plugin.pendingVersions ??= []
+      plugin.versions = plugin.versions.filter(id => id !== targetVersionId)
+      plugin.pendingVersions = plugin.pendingVersions.filter(id => id !== targetVersionId)
+      if (status === 'verified') plugin.versions.push(targetVersionId)
+      else plugin.pendingVersions.push(targetVersionId)
+    }
+    if (record) await this.record('plugin.compatibility-inherited', `${eligible.length} 个插件已${status === 'verified' ? '确认兼容' : '继承为待验证'} ${targetVersionId}`, targetVersionId)
+    return eligible.map(plugin => plugin.id)
+  }
+
   async record(type, message, subject) {
     this.get().activity.unshift({ id: crypto.randomUUID(), type, message, subject, at: nowIso() })
     this.get().activity = this.get().activity.slice(0, 100)
     await this.save()
   }
+}
+
+export function pluginCompatibility(plugin, versionId) {
+  if (plugin.versions?.includes(versionId) || !plugin.versions?.length && !plugin.pendingVersions?.length) return 'verified'
+  if (plugin.pendingVersions?.includes(versionId)) return 'pending'
+  return 'unsupported'
+}
+
+function mergeSettings(defaults, stored) {
+  return { ...defaults, ...stored, paths: { ...defaults.paths, ...stored?.paths } }
 }
