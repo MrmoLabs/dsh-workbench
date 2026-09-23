@@ -6,14 +6,23 @@ where node.exe >nul 2>nul
 if errorlevel 1 (
   echo [DSH Manager] Node.js was not found.
   echo Install Node.js or place a portable Node runtime on PATH, then run this file again.
-  exit /b 1
+  goto :failed
 )
 
 node.exe -e "const [major, minor] = process.versions.node.split('.').map(Number); process.exit((major === 22 && minor >= 19) || major >= 24 ? 0 : 1)"
 if errorlevel 1 (
   echo [DSH Manager] Unsupported Node.js version.
   echo Install Node.js 22.19 or newer LTS ^(Node.js 23 is not supported^).
-  exit /b 1
+  goto :failed
 )
 
-node.exe packages\dsh-environment-manager\src\cli.mjs %*
+node.exe scripts\start-manager.mjs %*
+if errorlevel 1 goto :failed
+exit /b 0
+
+:failed
+echo.
+echo [DSH Manager] Startup did not complete. The error is shown above.
+echo Press any key to close this window.
+pause >nul
+exit /b 1
