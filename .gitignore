@@ -6,6 +6,13 @@
 node_modules/
 lib/
 packages/*/lib/
+!packages/dsh-threadmap/lib/
+!packages/dsh-threadmap/lib/**/
+!packages/dsh-threadmap/lib/**/*.js
+!packages/dsh-threadmap/lib/**/*.d.ts
+packages/dsh-threadmap/lib/**/*.map
+packages/dsh-threadmap/lib/*.tsbuildinfo
 coverage/
 *.log
+portable-copies/
 workspace/

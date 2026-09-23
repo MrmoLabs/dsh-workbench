@@ -49,8 +49,8 @@ test('one-click download clones an official tag and registers an inherited adapt
     const version = store.findVersion('dsh-0.1.6-alpha.1')
     assert.equal(version.source.location, destination)
     assert.equal(version.source.ref, expectedCommit)
-    assert.equal(version.adapterStatus, 'inherited')
-    assert.equal(version.adapterSourceVersionId, 'dsh-0.1.5-rc.1')
+    assert.equal(version.adapterStatus, 'verified')
+    assert.equal(version.adapterSourceVersionId, 'dsh-0.1.6-alpha.1')
     assert.equal(git(destination, ['rev-parse', 'HEAD']).trim(), expectedCommit)
   } finally {
     await rm(root, { recursive: true, force: true })

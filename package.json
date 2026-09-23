@@ -1,6 +1,9 @@
 {
   "name": "dsh-threadmap-workspace",
+  "version": "0.1.0",
+  "description": "ThreadMap and a portable local environment manager for compatible DeepSeek Harness releases.",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@11.7.0",
   "engines": {
@@ -14,6 +17,7 @@
     "typecheck": "node scripts\\generate-typert.mjs && .reference\\deepseek-harness\\node_modules\\.bin\\tsc.cmd -b tsconfig.host.json tsconfig.client.json --pretty false",
     "test": ".reference\\deepseek-harness\\node_modules\\.bin\\vitest.cmd run packages/dsh-threadmap/tests",
     "build": "npm run typecheck && npm --prefix packages/dsh-threadmap run bundle",
-    "check": "npm run manager:test && npm test && npm run typecheck && npm run compat:check && npm --prefix packages/dsh-threadmap run bundle"
+    "check": "npm run manager:test && npm test && npm run typecheck && npm run compat:check && npm --prefix packages/dsh-threadmap run bundle",
+    "check:manager": "npm run manager:test"
   }
 }
