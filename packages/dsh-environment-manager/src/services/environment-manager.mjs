@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, rename, rm } from 'node:fs/promises'
+import { cp, mkdir, readFile, readdir, rename, rm, stat, symlink } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { createServer } from 'node:net'
 import { materializeRecipe, isProcessRunning, runCommand, spawnDetached, stopProcessTree } from '../core/command.mjs'
@@ -173,6 +173,7 @@ export class EnvironmentManager {
           })
         }
       }
+      await this.linkPluginRuntimeDependencies(pluginDetails, paths, log)
       const selectedPluginIds = new Set(selection.plugins.map(item => item.id))
       const removedPlugins = (environment.build?.plugins ?? []).filter(item => !selectedPluginIds.has(item.id))
       for (const plugin of removedPlugins) {
@@ -259,10 +260,14 @@ export class EnvironmentManager {
   async syncPlugins(environmentId, log = () => {}) {
     const environment = this.store.findEnvironment(environmentId)
     const status = this.status(environment)
+    const localPluginIds = new Set(this.store.get().catalog.plugins
+      .filter(item => item.source?.kind === 'local' || String(item.spec).startsWith('link:'))
+      .map(item => item.id))
+    const refreshesLocalSnapshots = environment.pluginIds.some(id => localPluginIds.has(id))
     if (status === 'running') throw new Error('请先停止实例再同步插件')
     if (status === 'unbuilt') throw new Error('环境尚未构建，请先完成首次构建')
     if (status === 'outdated') throw new Error('DSH 版本或补丁已变化，需要重新构建')
-    if (status === 'stopped') {
+    if (status === 'stopped' && !refreshesLocalSnapshots) {
       log('插件配置已经是最新状态，无需重复安装')
       return
     }
@@ -290,13 +295,16 @@ export class EnvironmentManager {
       await rename(stagingPlugins, paths.plugins)
       pluginsSwapped = true
       await this.ensureRuntimeDirectories(paths)
+      await this.linkPluginRuntimeDependencies(pluginDetails, paths, log)
 
       const configured = new Map(selection.plugins.map(item => [item.id, item]))
       const installed = new Map((environment.build.plugins ?? []).map(item => [item.id, item]))
       const removed = [...installed.values()].filter(item => !configured.has(item.id))
       const changed = selection.plugins.filter(item => {
         const previous = installed.get(item.id)
-        return !previous || previous.catalogSignature !== pluginSignature(item)
+        return localPluginIds.has(item.id)
+          || !previous
+          || previous.catalogSignature !== pluginSignature(item)
       })
       const replacedIds = new Set(changed.filter(item => installed.has(item.id)).map(item => item.id))
 
@@ -417,6 +425,41 @@ export class EnvironmentManager {
     return details
   }
 
+  async linkPluginRuntimeDependencies(pluginDetails, paths, log = () => {}) {
+    const runtimeModules = join(paths.source, 'node_modules')
+    if (!(await exists(runtimeModules))) return
+    let workspacePackages
+    for (const [pluginId, details] of pluginDetails) {
+      if (!details.isolatedSnapshot) continue
+      const pluginModules = assertInside(paths.plugins, join(paths.plugins, pluginId, 'node_modules'), '插件依赖解析桥')
+      await rm(pluginModules, { recursive: true, force: true })
+      await mkdir(pluginModules, { recursive: true })
+      const manifest = JSON.parse(await readFile(join(paths.plugins, pluginId, 'package.json'), 'utf8'))
+      const peers = Object.keys(manifest.peerDependencies ?? {})
+      let linked = 0
+      for (const name of peers) {
+        const rootDependency = join(runtimeModules, ...name.split('/'))
+        const hoistedDependency = join(runtimeModules, '.pnpm', 'node_modules', ...name.split('/'))
+        const rootTarget = await exists(rootDependency)
+          ? rootDependency
+          : await exists(hoistedDependency) ? hoistedDependency : undefined
+        if (workspacePackages === undefined && rootTarget === undefined) {
+          workspacePackages = await collectWorkspacePackages(paths.source)
+        }
+        const target = rootTarget ?? workspacePackages?.get(name)
+        if (target === undefined) {
+          log(`插件 ${pluginId} 的 Peer 依赖 ${name} 不属于宿主依赖树，跳过运行时关联`)
+          continue
+        }
+        const dependencyLink = join(pluginModules, ...name.split('/'))
+        await mkdir(dirname(dependencyLink), { recursive: true })
+        await symlink(target, dependencyLink, process.platform === 'win32' ? 'junction' : 'dir')
+        linked += 1
+      }
+      log(`为插件 ${pluginId} 关联 ${linked} 个实例 DSH Peer 依赖`)
+    }
+  }
+
   async resolvePluginSource(plugin) {
     if (plugin.source?.kind === 'git') return resolve(plugin.source.managedLocation || this.store.pluginSourceRoot(plugin.id))
     if (plugin.source?.kind === 'local') return resolve(plugin.source.location)
@@ -477,13 +520,14 @@ export class EnvironmentManager {
     }
     await assertPortAvailable(environment.port)
     await this.ensureRuntimeDirectories(paths)
+    const logOffset = await fileSize(paths.runLog)
     const command = materializeRecipe(version.recipes.start, this.variables(environment, paths))
     const pid = await spawnDetached(command, {
       cwd: paths.source,
       env: this.runtimeEnvironment(paths),
       logFile: paths.runLog,
     })
-    environment.process = { pid, startedAt: nowIso(), command }
+    environment.process = { pid, startedAt: nowIso(), command, logOffset }
     await this.store.record('environment.started', `${environment.name} 已启动`, environment.id)
     return environment.process
   }
@@ -495,6 +539,20 @@ export class EnvironmentManager {
     await this.store.record('environment.stopped', `${environment.name} 已停止`, environment.id)
   }
 
+  async authenticatedUrl(environmentId, { attempts = 100, intervalMs = 100 } = {}) {
+    const environment = this.store.findEnvironment(environmentId)
+    if (this.status(environment) !== 'running') throw new Error('实例尚未运行')
+    const paths = this.paths(environment)
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      const content = await readLogFrom(paths.runLog, environment.process?.logOffset ?? 0)
+      const url = findAuthenticatedWebUrl(content, environment.port)
+      if (url) return url
+      if (!isProcessRunning(environment.process?.pid)) break
+      if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, intervalMs))
+    }
+    throw new Error('暂未读取到 DSH Web 认证地址，请稍后重试或查看运行日志')
+  }
+
   async readLog(environmentId, kind = 'runtime') {
     const environment = this.store.findEnvironment(environmentId)
     const paths = this.paths(environment)
@@ -503,6 +561,38 @@ export class EnvironmentManager {
     const content = await readFile(file, 'utf8')
     return content.slice(-100_000)
   }
+}
+
+async function fileSize(file) {
+  try {
+    return (await stat(file)).size
+  } catch (error) {
+    if (error?.code === 'ENOENT') return 0
+    throw error
+  }
+}
+
+async function readLogFrom(file, offset) {
+  try {
+    const content = await readFile(file)
+    return content.subarray(Math.min(offset, content.length)).toString('utf8')
+  } catch (error) {
+    if (error?.code === 'ENOENT') return ''
+    throw error
+  }
+}
+
+export function findAuthenticatedWebUrl(content, port) {
+  const matches = [...String(content).matchAll(/^dsh web:\s+(https?:\/\/\S+)\s*$/gmu)]
+  for (const match of matches.reverse()) {
+    try {
+      const candidate = new URL(match[1])
+      if (candidate.protocol !== 'http:' || candidate.hostname !== '127.0.0.1' || candidate.port !== String(port) || candidate.pathname !== '/') continue
+      if (!candidate.searchParams.get('token')) continue
+      return candidate.href
+    } catch {}
+  }
+  return undefined
 }
 
 export function inferPackageName(spec = '') {
@@ -521,6 +611,32 @@ export function pluginSignature(plugin) {
     packageName: plugin.packageName,
     source: plugin.source,
   })
+}
+
+async function collectWorkspacePackages(root) {
+  const packages = new Map()
+  const queue = [root]
+  const skipped = new Set(['.git', '.runtime', 'coverage', 'dist', 'lib', 'node_modules'])
+  while (queue.length > 0) {
+    const directory = queue.pop()
+    let entries
+    try {
+      entries = await readdir(directory, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    const manifestEntry = entries.find(entry => entry.isFile() && entry.name === 'package.json')
+    if (manifestEntry !== undefined) {
+      try {
+        const manifest = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'))
+        if (typeof manifest.name === 'string' && !packages.has(manifest.name)) packages.set(manifest.name, directory)
+      } catch {}
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory() && !skipped.has(entry.name)) queue.push(join(directory, entry.name))
+    }
+  }
+  return packages
 }
 
 export async function assertPortAvailable(port, host = '127.0.0.1') {

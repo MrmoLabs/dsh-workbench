@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { once } from 'node:events'
 import { tmpdir } from 'node:os'
@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { sha256File } from '../src/core/util.mjs'
 import { ManagerStore } from '../src/persistence/store.mjs'
-import { assertPortAvailable, EnvironmentManager, inferPackageName } from '../src/services/environment-manager.mjs'
+import { assertPortAvailable, EnvironmentManager, findAuthenticatedWebUrl, inferPackageName } from '../src/services/environment-manager.mjs'
 
 function git(cwd, args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8' })
@@ -25,7 +25,7 @@ test('build creates a clean clone and applies the selected immutable patch', asy
       await fs.mkdir(source, { recursive: true })
       await fs.mkdir(pluginSource, { recursive: true })
     })
-    await writeFile(join(pluginSource, 'package.json'), '{"name":"local-plugin","version":"1.0.0"}\n', 'utf8')
+    await writeFile(join(pluginSource, 'package.json'), '{"name":"local-plugin","version":"1.0.0","peerDependencies":{"runtime-peer":"1.0.0"}}\n', 'utf8')
     await writeFile(join(pluginSource, 'plugin.js'), 'export const value = "instance-a"\n', 'utf8')
     git(source, ['init'])
     git(source, ['config', 'user.email', 'manager-test@example.invalid'])
@@ -47,6 +47,7 @@ test('build creates a clean clone and applies the selected immutable patch', asy
         prepare: [
           { file: process.execPath, args: ['-e', "require('node:fs').writeFileSync('prepare-one.txt', 'one')"] },
           { file: process.execPath, args: ['-e', "require('node:fs').writeFileSync('prepare-two.txt', 'two')"] },
+          { file: process.execPath, args: ['-e', "require('node:fs').mkdirSync('node_modules/runtime-peer', { recursive: true })"] },
         ],
         start: { file: 'node', args: [] },
         pluginAdd: { file: process.execPath, args: ['-e', 'process.exit(0)'] },
@@ -83,6 +84,10 @@ test('build creates a clean clone and applies the selected immutable patch', asy
     assert.equal((await stat(paths.store)).isDirectory(), true)
     assert.equal(store.findEnvironment('test-env').build.sharedCache.pnpmStore, paths.store)
     const snapshotFile = join(paths.plugins, 'local-plugin', 'plugin.js')
+    assert.equal(
+      await realpath(join(paths.plugins, 'local-plugin', 'node_modules', 'runtime-peer')),
+      await realpath(join(paths.source, 'node_modules', 'runtime-peer')),
+    )
     assert.match(await readFile(snapshotFile, 'utf8'), /instance-a/)
     await writeFile(join(pluginSource, 'plugin.js'), 'export const value = "changed-outside"\n', 'utf8')
     assert.match(await readFile(snapshotFile, 'utf8'), /instance-a/)
@@ -95,6 +100,12 @@ test('build creates a clean clone and applies the selected immutable patch', asy
     assert.equal(manager.status(store.findEnvironment('test-env')), 'plugins-outdated')
     catalogPlugin.packageName = 'local-plugin'
     assert.equal(manager.status(store.findEnvironment('test-env')), 'stopped')
+
+    const syncLines = []
+    await manager.syncPlugins('test-env', line => syncLines.push(line))
+    assert.match(await readFile(snapshotFile, 'utf8'), /changed-outside/)
+    assert.ok(syncLines.some(line => /Local Plugin/.test(line)))
+    assert.equal(await readFile(join(paths.source, 'prepare-one.txt'), 'utf8'), 'one')
 
     await store.removeEnvironmentExtension('test-env', 'plugins', 'local-plugin')
     assert.equal(manager.status(store.findEnvironment('test-env')), 'plugins-outdated')
@@ -150,4 +161,15 @@ test('port preflight prevents one environment from colliding with another proces
     server.close()
     await once(server, 'close')
   }
+})
+
+test('authenticated DSH Web URLs must match the managed loopback port', () => {
+  const content = [
+    'dsh web: http://127.0.0.1:3083/?token=old-token',
+    'dsh web: https://example.com:3083/?token=malicious',
+    'dsh web: http://127.0.0.1:3084/?token=wrong-port',
+    'dsh web: http://127.0.0.1:3083/?token=current-token',
+  ].join('\n')
+  assert.equal(findAuthenticatedWebUrl(content, 3083), 'http://127.0.0.1:3083/?token=current-token')
+  assert.equal(findAuthenticatedWebUrl('dsh web: http://127.0.0.1:3083/', 3083), undefined)
 })

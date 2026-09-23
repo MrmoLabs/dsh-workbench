@@ -178,6 +178,12 @@ async function handleApi(request, response, url, context) {
     send(response, 200, { ok: true })
     return
   }
+  if (method === 'GET' && parts[1] === 'environments' && parts[2] && parts[3] === 'open') {
+    const location = await manager.authenticatedUrl(parts[2])
+    response.writeHead(302, { Location: location, 'Cache-Control': 'no-store' })
+    response.end()
+    return
+  }
   if (method === 'GET' && parts[1] === 'environments' && parts[2] && parts[3] === 'logs') {
     send(response, 200, { content: await manager.readLog(parts[2], url.searchParams.get('kind') ?? 'runtime') })
     return

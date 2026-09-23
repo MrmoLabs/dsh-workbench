@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -73,6 +73,15 @@ test('source browser is read-only and instance deletion supports archive mode', 
     })
     assert.equal(editResponse.status, 200)
     assert.equal(store.findEnvironment('delete-test').name, 'Delete Test Renamed')
+    const environment = store.findEnvironment('delete-test')
+    const runtimeLog = join(store.environmentRoot(environment.id), 'logs', 'runtime.log')
+    await mkdir(join(store.environmentRoot(environment.id), 'logs'), { recursive: true })
+    await writeFile(runtimeLog, 'dsh web: http://127.0.0.1:4400/?token=test-launch-token\n', 'utf8')
+    environment.process = { pid: process.pid, logOffset: 0 }
+    const openResponse = await fetch(`${base}/api/environments/delete-test/open`, { redirect: 'manual' })
+    assert.equal(openResponse.status, 302)
+    assert.equal(openResponse.headers.get('location'), 'http://127.0.0.1:4400/?token=test-launch-token')
+    environment.process = undefined
     const deletion = await fetch(`${base}/api/environments/delete-test?mode=archive`, { method: 'DELETE' })
     assert.equal(deletion.status, 200)
     assert.throws(() => store.findEnvironment('delete-test'), /找不到环境/)
