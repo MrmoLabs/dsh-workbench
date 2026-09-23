@@ -37,6 +37,22 @@ function aggregate(name, project) {
   }
 }
 
+function emitCrossVersionCodecs(source) {
+  // DSH <= 0.1.6-alpha.1 consumes the eager `schema` field, while alpha.2
+  // consumes the lazy `create()` factory. Keep both representations in the
+  // published artifact so one plugin snapshot can be mounted by either Host.
+  if (/\bschema:\s*[\w$]+,/.test(source)) {
+    return source.replace(
+      /^(\s*)schema:\s*([\w$]+),$/gmu,
+      (_match, indent, symbol) => `${indent}schema: ${symbol},\n${indent}create: () => ${symbol},`,
+    )
+  }
+  return source.replace(
+    /^(\s*)create:\s*([\w$]+),$/gmu,
+    (_match, indent, symbol) => `${indent}schema: ${symbol}(),\n${indent}create: ${symbol},`,
+  )
+}
+
 try {
   rmSync(stageRoot, { recursive: true, force: true })
   mkdirSync(stageRoot, { recursive: true })
@@ -76,9 +92,9 @@ try {
 
   const output = join(packageRoot, 'lib')
   mkdirSync(output, { recursive: true })
-  writeFileSync(join(output, 'typert.host.js'), artifact.js, 'utf8')
+  writeFileSync(join(output, 'typert.host.js'), emitCrossVersionCodecs(artifact.js), 'utf8')
   writeFileSync(join(output, 'typert.host.d.ts'), artifact.dts, 'utf8')
-  writeFileSync(join(output, 'typert.remote-client.js'), artifact.remote.js, 'utf8')
+  writeFileSync(join(output, 'typert.remote-client.js'), emitCrossVersionCodecs(artifact.remote.js), 'utf8')
   writeFileSync(join(output, 'typert.remote-client.d.ts'), artifact.remote.dts, 'utf8')
   writeFileSync(join(output, 'typert.remote-client.d.ts.map'), artifact.remote.dtsMap, 'utf8')
 } finally {

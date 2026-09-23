@@ -100,7 +100,11 @@ const generatedSnapshot = await snapshotGeneratedFiles()
 try {
   const rcRepository = join(workspaceRoot, '.reference', 'deepseek-harness')
   const alphaRepository = join(workspaceRoot, '.runtime', 'environment-manager', 'sources', 'dsh-0.1.6-alpha.1')
+  const alpha2Repository = join(workspaceRoot, '.runtime', 'environment-manager', 'sources', 'dsh-0.1.6-alpha.2')
+  const alpha7Repository = join(workspaceRoot, '.runtime', 'environment-manager', 'sources', 'dsh-0.1.7-alpha.2')
   const alphaBuiltSource = await findBuiltSource('dsh-0.1.6-alpha.1')
+  const alpha2BuiltSource = await findBuiltSource('dsh-0.1.6-alpha.2')
+  const alpha7BuiltSource = await findBuiltSource('dsh-0.1.7-alpha.2')
   await checkVersion({
     name: 'DSH 0.1.5-rc.1',
     repository: rcRepository,
@@ -114,6 +118,20 @@ try {
     commit: '0a15e36e7f82b6ed45af6fa9759f29b40dcd965d',
     patch: join(workspaceRoot, 'patches', 'dsh-0.1.6-alpha.1-threadmap-hooks.patch'),
     dependencySource: alphaBuiltSource,
+  })
+  await checkVersion({
+    name: 'DSH 0.1.6-alpha.2',
+    repository: alpha2Repository,
+    commit: 'ddefc45fbc7f8e46dd73185e68295696d1297887',
+    patch: join(workspaceRoot, 'patches', 'dsh-0.1.6-alpha.2-threadmap-hooks.patch'),
+    dependencySource: alpha2BuiltSource,
+  })
+  await checkVersion({
+    name: 'DSH 0.1.7-alpha.2',
+    repository: alpha7Repository,
+    commit: '00102833dfaee1da9f48a3a8eae9d34005a75218',
+    patch: join(workspaceRoot, 'patches', 'dsh-0.1.7-alpha.2-threadmap-hooks.patch'),
+    dependencySource: alpha7BuiltSource,
   })
 } finally {
   await restoreGeneratedFiles(generatedSnapshot)

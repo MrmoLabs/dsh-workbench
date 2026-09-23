@@ -2,6 +2,24 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ThreadMapId, ThreadMapSnapshot } from '../types.ts'
 
+interface SessionSummaryCompat {
+  readonly id: SessionId
+  readonly retainedBy?: Readonly<Record<string, number | undefined>>
+}
+
+type SessionListCompat = SessionListState & {
+  readonly current?: SessionId
+  readonly byId: Record<SessionId, SessionSummaryCompat>
+}
+
+/** Resolve the visible main Session across the alpha.1 and alpha.2 list contracts. */
+export function selectedSessionId(list: SessionListState): SessionId | undefined {
+  const compatible = list as SessionListCompat
+  if (compatible.current !== undefined) return compatible.current
+  return Object.values(compatible.byId)
+    .find(session => (session.retainedBy?.mainView ?? 0) > 0)?.id
+}
+
 export interface ThreadMapNode {
   readonly sessionId: SessionId
   readonly parentSessionId?: SessionId
@@ -202,14 +220,27 @@ export class ThreadMapClientModel {
     }
     if (hidden.size === 0) return list
     const ids = list.ids.filter(id => !hidden.has(id))
-    const byId = Object.fromEntries(ids.map(id => [id, list.byId[id]!])) as SessionListState['byId']
-    const selectedMap = list.current === undefined ? undefined : this.bySession.get(list.current)
-    return {
+    let byId = Object.fromEntries(ids.map(id => [id, list.byId[id]!])) as SessionListState['byId']
+    const selected = selectedSessionId(list)
+    const selectedMap = selected === undefined ? undefined : this.bySession.get(selected)
+    const rootSessionId = selectedMap?.map.rootSessionId
+    const projected = {
       ...list,
       ids,
       byId,
-      current: selectedMap?.map.rootSessionId ?? list.current,
-    }
+    } as SessionListCompat
+    if ('current' in list) return { ...projected, current: rootSessionId ?? selected } as SessionListState
+    if (rootSessionId === undefined) return projected
+    const root = byId[rootSessionId] as SessionSummaryCompat | undefined
+    if (root === undefined) return projected
+    byId = {
+      ...byId,
+      [rootSessionId]: {
+        ...root,
+        retainedBy: { ...root.retainedBy, mainView: Math.max(1, root.retainedBy?.mainView ?? 0) },
+      },
+    } as SessionListState['byId']
+    return { ...projected, byId }
   }
 
   subscribe(listener: () => void): () => void {

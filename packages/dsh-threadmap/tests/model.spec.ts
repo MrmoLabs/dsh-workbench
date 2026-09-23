@@ -107,6 +107,32 @@ describe('ThreadMap client projection', () => {
     expect(Object.keys(projected.byId)).toEqual(['root', 'ordinary'])
   })
 
+  it('aliases alpha.2 main-view retention to the visible root', () => {
+    const model = new ThreadMapClientModel()
+    model.replace([snapshot()])
+    const summary = (id: string, mainView = 0) => ({
+      id: sid(id),
+      retainedBy: mainView === 0 ? {} : { mainView },
+    })
+    const source = {
+      ids: [sid('root'), sid('a'), sid('a1'), sid('b'), sid('ordinary')],
+      byId: {
+        [sid('root')]: summary('root'),
+        [sid('a')]: summary('a'),
+        [sid('a1')]: summary('a1', 1),
+        [sid('b')]: summary('b'),
+        [sid('ordinary')]: summary('ordinary'),
+      },
+      phase: 'ready',
+      subagentsByParent: {},
+      jobsBySession: {},
+    } as unknown as SessionListState
+
+    const projected = model.project(source)
+    expect(projected.ids).toEqual([sid('root'), sid('ordinary')])
+    expect((projected.byId[sid('root')] as { retainedBy?: { mainView?: number } }).retainedBy?.mainView).toBe(1)
+  })
+
   it('leaves ordinary Session lists reference-identical without maps', () => {
     const source = { ids: [], byId: {} } as unknown as SessionListState
     expect(new ThreadMapClientModel().project(source)).toBe(source)

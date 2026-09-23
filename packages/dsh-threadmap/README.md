@@ -2,7 +2,7 @@
 
 ThreadMap organizes one DSH base conversation as a branchable, navigable tree with one question-and-answer turn per node.
 
-The supported DSH versions are `0.1.5-rc.1` and `0.1.6-alpha.1`. Each release first needs its matching generic extension-point patch from this project. All ThreadMap data, UI, and interaction logic remains inside this plugin.
+The supported DSH versions are `0.1.5-rc.1`, `0.1.6-alpha.1`, `0.1.6-alpha.2`, and `0.1.7-alpha.2`. Each release first needs its matching generic extension-point patch from this project. All ThreadMap data, UI, and interaction logic remains inside this plugin.
 
 ## Current capabilities
 

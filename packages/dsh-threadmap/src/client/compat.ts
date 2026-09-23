@@ -2,6 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 
 export const REQUIRED_COMPAT_SERVICES = [
   'conversationSubmitTargets',
+  'uiWorkspace',
   'workspaceSessionPresentation',
 ] as const
 

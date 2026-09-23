@@ -23,7 +23,7 @@ import type {
 import { missingCompatibilityServices } from './compat.ts'
 import { THREAD_MAP_ID, THREAD_MAP_KIND, threadMapDefinition } from './definition.ts'
 import { en, zh } from './locales.ts'
-import { ThreadMapClientModel } from './model.ts'
+import { selectedSessionId, ThreadMapClientModel } from './model.ts'
 import { ThreadMapPane } from './ThreadMapPane.tsx'
 import { ThreadMapTitle } from './ThreadMapTitle.tsx'
 
@@ -49,7 +49,7 @@ const EXPORT_RENDER_MODE_ATTRIBUTE = 'data-dsh-threadmap-export-open'
 const NAVIGATION_MOTION_ATTRIBUTE = 'data-dsh-threadmap-navigation'
 export const inject = [
   'slots', 'locale', 'remote', 'sessions', 'sidebarRight', 'sidebarRightTabs',
-  'conversationSubmitTargets', 'workspaceSessionPresentation',
+  'conversationSubmitTargets', 'uiWorkspace', 'workspaceSessionPresentation',
 ]
 
 function valueOf<T>(result: RemoteResult<T>): T {
@@ -119,7 +119,7 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
 }`
   document.head.append(exportRenderStyle)
   const syncExportRenderMode = (): void => {
-    const current = sessions.list.getSnapshot().current
+    const current = selectedSessionId(sessions.list.getSnapshot())
     document.documentElement.toggleAttribute(
       EXPORT_RENDER_MODE_ATTRIBUTE,
       current !== undefined && exportedSessions.has(current),
@@ -133,7 +133,7 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
   }, 'thread-map: exported conversation render mode')
   const openThreadMapSession = async (sessionId: ThreadMapGetRequest['sessionId']): Promise<void> => {
     const revision = ++navigationRevision
-    const alreadyCurrent = sessions.list.getSnapshot().current === sessionId
+    const alreadyCurrent = selectedSessionId(sessions.list.getSnapshot()) === sessionId
 
     // Preserve the visible ThreadMap across the Session boundary. A target
     // Session may not have mounted its session-scoped sidebar store yet, so the
@@ -152,7 +152,7 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
       if (typeof warmable?.open === 'function') await warmable.open()
       if (revision !== navigationRevision) return
       suppressNavigationMotion()
-      React.startTransition(() => { sessions.open(sessionId) })
+      React.startTransition(() => { ctx.uiWorkspace.openSession(sessionId) })
     }
   }
   ctx.effect(() => () => {
@@ -244,7 +244,7 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
         // to a new task so the completed loading state can paint first.
         const timer = setTimeout(() => {
           navigationTimers.delete(timer)
-          React.startTransition(() => { sessions.open(childSessionId) })
+          React.startTransition(() => { ctx.uiWorkspace.openSession(childSessionId) })
         }, 0)
         navigationTimers.add(timer)
       } catch {
@@ -278,7 +278,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const disposeRemote = await ctx.remote.$mount(threadMapRemote)
   const ui = ctx.inject([
     'slots', 'locale', 'remote.threadMap', 'sessions', 'sidebarRight', 'sidebarRightTabs',
-    'conversationSubmitTargets', 'workspaceSessionPresentation',
+    'conversationSubmitTargets', 'uiWorkspace', 'workspaceSessionPresentation',
   ], registerUi)
   try {
     await ui
