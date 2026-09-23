@@ -226,7 +226,15 @@ function renderCatalog() {
     return `<div class="catalog-item" data-catalog-kind="versions" data-catalog-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><div class="badge-row">${sourceBadge}${adapterBadge}</div><p>版本标识：${esc(item.id)}</p><p>精确基线：${esc(item.source.ref)}</p><p>来源：${esc(item.source.location)}</p>${catalogActions('versions', item, true)}</div>`
   }).join('') || '<p class="meta">暂无源码基线</p>'
   $('#patch-list').innerHTML = state.data.catalog.patches.map(item => `<div class="catalog-item" data-catalog-kind="patches" data-catalog-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><p>${esc(item.id)} · 应用顺序 ${esc(item.order)}</p><p>兼容 DSH：${esc(compatibilityLabel(item.versions))}</p><p>SHA-256 ${esc(item.sha256.slice(0, 16))}…</p>${catalogActions('patches', item)}</div>`).join('') || '<p class="meta">暂无补丁</p>'
-  $('#plugin-list').innerHTML = state.data.catalog.plugins.map(item => `<div class="catalog-item" data-catalog-kind="plugins" data-catalog-id="${esc(item.id)}"><strong>${esc(item.name)}</strong><p>${esc(item.id)} · ${esc(pluginSourceLabel(item))}</p><p>安装入口：目标版本的 DSH plugin 命令</p><p>安装内容：${esc(item.spec)}</p><p>已验证：${esc(compatibilityLabel(item.versions))}</p>${item.pendingVersions?.length ? `<p class="pending-compatibility">待验证：${esc(compatibilityLabel(item.pendingVersions))}</p>` : ''}${catalogActions('plugins', item)}</div>`).join('') || '<p class="meta">暂无插件</p>'
+  $('#plugin-list').innerHTML = state.data.catalog.plugins.map(item => {
+    const cover = item.media?.find(media => media.id === item.coverMediaId) ?? item.media?.[0]
+    const visual = cover ? `<button class="plugin-cover" data-plugin-gallery="${esc(item.id)}" aria-label="查看 ${esc(item.name)} 截图"><img src="${pluginMediaUrl(item.id, cover.id)}" alt="${esc(item.name)} 插件封面"></button>` : '<div class="plugin-cover plugin-cover-empty" aria-hidden="true">NO PREVIEW</div>'
+    return `<div class="catalog-item plugin-catalog-item" data-catalog-kind="plugins" data-catalog-id="${esc(item.id)}">${visual}<div><strong>${esc(item.name)}</strong><p>${esc(item.id)} · ${esc(pluginSourceLabel(item))}</p><p>${esc(item.description || '暂无插件说明')}</p><p>安装内容：${esc(item.spec)}</p><p>已验证：${esc(compatibilityLabel(item.versions))}</p>${item.pendingVersions?.length ? `<p class="pending-compatibility">待验证：${esc(compatibilityLabel(item.pendingVersions))}</p>` : ''}${catalogActions('plugins', item)}</div></div>`
+  }).join('') || '<p class="meta">暂无插件</p>'
+}
+
+function pluginMediaUrl(pluginId, mediaId) {
+  return `/api/catalog/plugins/${encodeURIComponent(pluginId)}/media/${encodeURIComponent(mediaId)}`
 }
 
 function renderSharedCache() {
@@ -379,11 +387,49 @@ function showCatalogDialog(kind, item, { review = false } = {}) {
     form.elements.description.value = item?.description ?? ''
     selectVersions(form, item?.versions?.length ? item.versions : state.data.catalog.versions.map(version => version.id))
     updatePluginSourceFields(form.elements.sourceKind.value)
+    renderPluginMediaEditor(item)
   }
   if (kind !== 'versions') {
     $(`#${singular}-dialog h2`).textContent = `${item ? '编辑' : '登记'}${{ patches: '补丁', plugins: '插件' }[kind]}`
   }
   $(`#${singular}-dialog`).showModal()
+}
+
+function renderPluginMediaEditor(plugin) {
+  const editor = $('#plugin-media-editor')
+  editor.hidden = !plugin
+  editor.dataset.pluginId = plugin?.id ?? ''
+  $('#plugin-media-input').value = ''
+  $('#plugin-media-list').innerHTML = plugin?.media?.map(media => `<div class="plugin-media-thumb ${media.id === plugin.coverMediaId ? 'cover' : ''}"><button type="button" data-plugin-cover="${esc(media.id)}" title="设为封面"><img src="${pluginMediaUrl(plugin.id, media.id)}" alt="${esc(media.name)}"></button><span>${media.id === plugin.coverMediaId ? '封面' : '截图'}</span><button type="button" class="danger-quiet" data-plugin-media-delete="${esc(media.id)}">删除</button></div>`).join('') || '<p class="meta">尚未添加截图</p>'
+}
+
+async function uploadPluginMedia(files) {
+  const pluginId = $('#plugin-media-editor').dataset.pluginId
+  for (const file of files) {
+    await fetch(`/api/catalog/plugins/${encodeURIComponent(pluginId)}/media`, { method: 'PUT', headers: { 'Content-Type': file.type, 'X-File-Name': encodeURIComponent(file.name) }, body: file }).then(async response => {
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || '截图上传失败')
+    })
+  }
+  await refresh({ quiet: true })
+  const plugin = state.data.catalog.plugins.find(item => item.id === pluginId)
+  renderPluginMediaEditor(plugin)
+  toast('插件截图已保存')
+}
+
+function showPluginGallery(plugin) {
+  if (!plugin.media?.length) return
+  $('#plugin-gallery-title').textContent = `${plugin.name} · 截图`
+  const cover = plugin.media.find(media => media.id === plugin.coverMediaId) ?? plugin.media[0]
+  showGalleryMedia(plugin, cover)
+  $('#plugin-gallery-thumbnails').innerHTML = plugin.media.map(media => `<button type="button" data-gallery-media="${esc(media.id)}"><img src="${pluginMediaUrl(plugin.id, media.id)}" alt="${esc(media.name)}"></button>`).join('')
+  $('#plugin-gallery-dialog').dataset.pluginId = plugin.id
+  $('#plugin-gallery-dialog').showModal()
+}
+
+function showGalleryMedia(plugin, media) {
+  $('#plugin-gallery-image').src = pluginMediaUrl(plugin.id, media.id)
+  $('#plugin-gallery-image').alt = `${plugin.name}：${media.name}`
 }
 
 function selectVersions(form, values) {
@@ -754,6 +800,31 @@ document.addEventListener('click', async event => {
     else if (catalogAction.dataset.catalogAction === 'delete') showCatalogDelete(kind, item)
     else if (catalogAction.dataset.catalogAction === 'source') openSource(item.id).catch(error => toast(error.message, true))
   }
+  const galleryButton = event.target.closest('[data-plugin-gallery]')
+  if (galleryButton) {
+    const plugin = state.data.catalog.plugins.find(item => item.id === galleryButton.dataset.pluginGallery)
+    if (plugin) showPluginGallery(plugin)
+  }
+  const galleryMedia = event.target.closest('[data-gallery-media]')
+  if (galleryMedia) {
+    const plugin = state.data.catalog.plugins.find(item => item.id === $('#plugin-gallery-dialog').dataset.pluginId)
+    const media = plugin?.media?.find(item => item.id === galleryMedia.dataset.galleryMedia)
+    if (plugin && media) showGalleryMedia(plugin, media)
+  }
+  const coverButton = event.target.closest('[data-plugin-cover]')
+  if (coverButton) {
+    const pluginId = $('#plugin-media-editor').dataset.pluginId
+    await api(`/api/catalog/plugins/${encodeURIComponent(pluginId)}/media/${encodeURIComponent(coverButton.dataset.pluginCover)}/cover`, { method: 'POST' })
+    await refresh({ quiet: true })
+    renderPluginMediaEditor(state.data.catalog.plugins.find(item => item.id === pluginId))
+  }
+  const mediaDelete = event.target.closest('[data-plugin-media-delete]')
+  if (mediaDelete) {
+    const pluginId = $('#plugin-media-editor').dataset.pluginId
+    await api(`/api/catalog/plugins/${encodeURIComponent(pluginId)}/media/${encodeURIComponent(mediaDelete.dataset.pluginMediaDelete)}`, { method: 'DELETE' })
+    await refresh({ quiet: true })
+    renderPluginMediaEditor(state.data.catalog.plugins.find(item => item.id === pluginId))
+  }
   const reviewButton = event.target.closest('[data-review-version]')
   if (reviewButton) {
     const item = state.data.catalog.versions.find(entry => entry.id === reviewButton.dataset.reviewVersion)
@@ -801,6 +872,7 @@ $('#copy-for-version-change').addEventListener('click', copyForVersionChange)
 $('#patch-form').addEventListener('submit', event => registerPatch(event).catch(error => toast(error.message, true)))
 $('#plugin-form').addEventListener('submit', event => registerPlugin(event).catch(error => toast(error.message, true)))
 $('#plugin-form [name=sourceKind]').addEventListener('change', event => updatePluginSourceFields(event.target.value))
+$('#plugin-media-input').addEventListener('change', event => uploadPluginMedia([...event.target.files]).catch(error => toast(error.message, true)))
 for (const form of [$('#patch-form'), $('#plugin-form')]) {
   form.addEventListener('change', event => {
     if (event.target.matches('[name=versions]')) updateVersionSelectionSummary(form)

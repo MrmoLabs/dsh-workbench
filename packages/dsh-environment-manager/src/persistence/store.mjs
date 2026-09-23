@@ -104,6 +104,10 @@ export class ManagerStore {
     return join(this.dataRoot, 'plugin-sources', assertId(id))
   }
 
+  pluginMediaRoot(id) {
+    return join(this.dataRoot, 'plugin-media', assertId(id))
+  }
+
   archiveRoot() {
     return join(this.dataRoot, 'archives', 'environments')
   }
@@ -317,6 +321,8 @@ export class ManagerStore {
       source: input.source,
       versions: [...new Set(input.versions ?? [])],
       pendingVersions: [...new Set(previous?.pendingVersions ?? [])].filter(versionId => !(input.versions ?? []).includes(versionId)),
+      media: previous?.media ?? [],
+      coverMediaId: previous?.coverMediaId,
       protected: previous?.protected ?? Boolean(input.protected),
     }
     if (!item.spec) throw new Error('插件缺少安装 spec')
@@ -326,6 +332,36 @@ export class ManagerStore {
     else this.get().catalog.plugins[index] = item
     await this.record('plugin.registered', `${item.name} 已登记`, item.id)
     return item
+  }
+
+  async addPluginMedia(pluginId, media) {
+    const plugin = this.get().catalog.plugins.find(item => item.id === assertId(pluginId))
+    if (!plugin) throw new Error(`找不到插件：${pluginId}`)
+    plugin.media ??= []
+    if (plugin.media.length >= 6) throw new Error('每个插件最多保存 6 张截图')
+    plugin.media.push(media)
+    plugin.coverMediaId ??= media.id
+    await this.record('plugin.media-added', `${plugin.name} 已添加截图`, plugin.id)
+    return media
+  }
+
+  async removePluginMedia(pluginId, mediaId) {
+    const plugin = this.get().catalog.plugins.find(item => item.id === assertId(pluginId))
+    if (!plugin) throw new Error(`找不到插件：${pluginId}`)
+    const media = plugin.media?.find(item => item.id === mediaId)
+    if (!media) throw new Error('找不到插件截图')
+    plugin.media = plugin.media.filter(item => item.id !== mediaId)
+    if (plugin.coverMediaId === mediaId) plugin.coverMediaId = plugin.media[0]?.id
+    await this.record('plugin.media-removed', `${plugin.name} 已移除截图`, plugin.id)
+    return media
+  }
+
+  async setPluginCover(pluginId, mediaId) {
+    const plugin = this.get().catalog.plugins.find(item => item.id === assertId(pluginId))
+    if (!plugin?.media?.some(item => item.id === mediaId)) throw new Error('找不到插件截图')
+    plugin.coverMediaId = mediaId
+    await this.record('plugin.cover-updated', `${plugin.name} 已更新封面`, plugin.id)
+    return plugin
   }
 
   async inheritPluginCompatibility(targetVersionId, sourceVersionId, pluginIds, { record = true, status = 'pending' } = {}) {

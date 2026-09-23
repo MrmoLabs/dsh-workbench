@@ -59,6 +59,19 @@ test('source browser is read-only and instance deletion supports archive mode', 
     })
     assert.equal(reviewedResponse.status, 200)
     assert.equal(store.findVersion('source-test').adapterStatus, 'verified')
+    const uploadResponse = await fetch(`${base}/api/catalog/plugins/dsh-threadmap-local/media`, {
+      method: 'PUT', headers: { 'Content-Type': 'image/png', 'X-File-Name': encodeURIComponent('preview.png') }, body: Buffer.from('fake-png'),
+    })
+    assert.equal(uploadResponse.status, 201)
+    const media = await uploadResponse.json()
+    const imageResponse = await fetch(`${base}/api/catalog/plugins/dsh-threadmap-local/media/${media.id}`)
+    assert.equal(imageResponse.status, 200)
+    assert.equal(imageResponse.headers.get('content-type'), 'image/png')
+    assert.deepEqual(Buffer.from(await imageResponse.arrayBuffer()), Buffer.from('fake-png'))
+    const coverResponse = await fetch(`${base}/api/catalog/plugins/dsh-threadmap-local/media/${media.id}/cover`, { method: 'POST' })
+    assert.equal(coverResponse.status, 200)
+    const mediaDeletion = await fetch(`${base}/api/catalog/plugins/dsh-threadmap-local/media/${media.id}`, { method: 'DELETE' })
+    assert.equal(mediaDeletion.status, 200)
     const duplicateResponse = await fetch(`${base}/api/environments`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

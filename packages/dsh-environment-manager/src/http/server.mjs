@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { readFile, readdir, realpath, rm, stat } from 'node:fs/promises'
+import { mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sha256File } from '../core/util.mjs'
@@ -32,6 +32,17 @@ async function readBody(request) {
   }
   if (!chunks.length) return {}
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
+async function readBuffer(request, limit = 5 * 1024 * 1024) {
+  const chunks = []
+  let length = 0
+  for await (const chunk of request) {
+    length += chunk.length
+    if (length > limit) throw new Error('图片不能超过 5 MB')
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
 }
 
 export function createManagerServer({ store, manager, officialSources, pluginSources, jobs, host, port }) {
@@ -102,6 +113,48 @@ async function handleApi(request, response, url, context) {
   if (method === 'GET' && parts[1] === 'jobs' && parts[2]) {
     send(response, 200, jobs.get(parts[2]))
     return
+  }
+  if (parts[1] === 'catalog' && parts[2] === 'plugins' && parts[3] && parts[4] === 'media') {
+    const pluginId = decodeURIComponent(parts[3])
+    const plugin = store.get().catalog.plugins.find(item => item.id === pluginId)
+    if (!plugin) throw new Error(`找不到插件：${pluginId}`)
+    if (method === 'PUT' && parts.length === 5) {
+      const mimeType = String(request.headers['content-type'] || '').split(';')[0]
+      const extension = ({ 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' })[mimeType]
+      if (!extension) throw new Error('仅支持 PNG、JPEG 和 WebP 图片')
+      const buffer = await readBuffer(request)
+      if (!buffer.length) throw new Error('截图文件为空')
+      const media = { id: crypto.randomUUID(), file: `${crypto.randomUUID()}${extension}`, mimeType, name: decodeURIComponent(String(request.headers['x-file-name'] || 'plugin-screenshot')), createdAt: new Date().toISOString() }
+      await mkdir(store.pluginMediaRoot(pluginId), { recursive: true })
+      await writeFile(join(store.pluginMediaRoot(pluginId), media.file), buffer)
+      try {
+        await store.addPluginMedia(pluginId, media)
+      } catch (error) {
+        await rm(join(store.pluginMediaRoot(pluginId), media.file), { force: true })
+        throw error
+      }
+      send(response, 201, media)
+      return
+    }
+    const mediaId = decodeURIComponent(parts[5] || '')
+    const media = plugin.media?.find(item => item.id === mediaId)
+    if (!media) throw new Error('找不到插件截图')
+    const file = join(store.pluginMediaRoot(pluginId), media.file)
+    if (method === 'GET') {
+      const content = await readFile(file)
+      send(response, 200, content, media.mimeType)
+      return
+    }
+    if (method === 'DELETE') {
+      await store.removePluginMedia(pluginId, mediaId)
+      await rm(file, { force: true })
+      send(response, 200, { ok: true })
+      return
+    }
+    if (method === 'POST' && parts[6] === 'cover') {
+      send(response, 200, await store.setPluginCover(pluginId, mediaId))
+      return
+    }
   }
   if (method === 'POST' && parts[1] === 'jobs' && parts[2] && ['pause', 'resume', 'cancel'].includes(parts[3])) {
     const action = parts[3]
@@ -238,6 +291,7 @@ async function handleApi(request, response, url, context) {
     const kind = parts[2]
     const item = await store.removeCatalogItem(kind, parts[3])
     if (kind === 'plugins') await pluginSources.remove(item)
+    if (kind === 'plugins') await rm(store.pluginMediaRoot(item.id), { recursive: true, force: true })
     if (kind === 'versions' && item.source?.location && resolve(item.source.location) === resolve(store.sourceRoot(item.id))) {
       await rm(resolve(item.source.location), { recursive: true, force: true })
     }
