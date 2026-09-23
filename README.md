@@ -92,7 +92,7 @@ scripts/                            Compatibility, generation, and portable-copy
 npm.cmd run manager:test
 ```
 
-ThreadMap source development must target one exact DSH release. Set `DSH_TARGET_ROOT` to the source downloaded by the manager or used by the target instance before running its type checks, tests, and compatibility checks. Do not use a different `.reference` release as evidence of compatibility.
+ThreadMap source development must target one exact DSH release. Manager tests can run immediately after cloning. The full `npm run check` workflow also requires the `.reference/deepseek-harness` development toolchain, source checkouts for the supported DSH releases, and dependencies from built manager instances. Prepare those DSH baselines with the manager, then set `DSH_TARGET_ROOT` to the source being developed and run the relevant checks. This variable selects the source used for generated API types; it does not download or prepare dependencies for the other releases. Do not use a different `.reference` release as evidence of compatibility.
 
 Machine state, downloaded source, source maps, and incremental compiler caches are ignored. The repository intentionally keeps only the ThreadMap runtime files required to assemble an instance from a fresh clone.
 

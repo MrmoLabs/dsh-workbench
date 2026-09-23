@@ -102,7 +102,7 @@ scripts/                            兼容性检查、生成和便携复制脚�
 npm.cmd run manager:test
 ```
 
-ThreadMap 源码开发必须针对一个精确 DSH 版本进行。设置 `DSH_TARGET_ROOT` 指向管理器下载或实例使用的目标源码，再执行对应的类型检查、测试和兼容性检查；不要默认使用另一个版本的 `.reference` 结果判断兼容性。
+ThreadMap 源码开发必须针对一个精确 DSH 版本进行。管理器测试可以在新 Clone 后直接运行；ThreadMap 的完整 `npm run check` 还需要 `.reference/deepseek-harness` 开发工具链，以及管理器下载的各目标版本源码和已构建实例依赖。先用管理器准备这些 DSH 基线，再设置 `DSH_TARGET_ROOT` 指向正在开发的目标源码并运行相应检查。该变量只指定类型/API 生成所用的源码，不会自动下载或准备其他版本的依赖；不要用另一个版本的 `.reference` 结果判断兼容性。
 
 机器状态、下载源码、源码映射和增量编译缓存不会提交到 Git。仓库只保留新 Clone 直接装配实例所需的 ThreadMap 运行文件。
 
