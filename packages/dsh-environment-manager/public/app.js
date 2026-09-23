@@ -161,6 +161,9 @@ function extensionChips(environment, kind, ids) {
 }
 
 function renderCatalog() {
+  $('#plugin-catalog-count').textContent = state.data.catalog.plugins.length
+  $('#version-catalog-count').textContent = state.data.catalog.versions.length
+  $('#patch-catalog-count').textContent = state.data.catalog.patches.length
   $('#version-list').innerHTML = state.data.catalog.versions.map(item => {
     const sourceBadge = item.source.kind === 'local-git' ? '<span class="badge local">本地基线 · 构建不联网</span>' : '<span class="badge remote">远程源 · 构建会联网</span>'
     const adapterBadge = item.adapterStatus === 'inherited' ? '<span class="badge review">命令待复核</span>' : '<span class="badge">命令已复核</span>'
@@ -226,12 +229,24 @@ function populateForms() {
   if ([...environmentVersion.options].some(option => option.value === selectedEnvironmentVersion)) {
     environmentVersion.value = selectedEnvironmentVersion
   }
-  for (const form of ['#patch-form', '#plugin-form']) {
-    const select = $(`${form} [name=versions]`)
-    const selected = new Set([...select.selectedOptions].map(option => option.value))
-    select.innerHTML = versionOptions
-    for (const option of select.options) option.selected = selected.has(option.value)
+  for (const selector of ['#patch-form', '#plugin-form']) {
+    const form = $(selector)
+    const selected = selectedValues(form, 'versions')
+    renderVersionSelector(form, selected)
   }
+}
+
+function renderVersionSelector(form, selected) {
+  const selectedIds = new Set(selected)
+  const target = form.querySelector('[data-version-options]')
+  target.innerHTML = state.data.catalog.versions.map(item => `<label><input type="checkbox" name="versions" value="${esc(item.id)}" ${selectedIds.has(item.id) ? 'checked' : ''}><span><strong>${esc(item.name)}</strong><br><span class="meta">${esc(item.id)}</span></span></label>`).join('') || '<span class="meta">还没有已登记的 DSH 版本</span>'
+  updateVersionSelectionSummary(form)
+}
+
+function updateVersionSelectionSummary(form) {
+  const total = form.querySelectorAll('[name=versions]').length
+  const selected = selectedValues(form, 'versions').length
+  form.querySelector('[data-version-summary]').textContent = total ? `已选 ${selected} / ${total}` : '无可选版本'
 }
 
 function showEnvironmentDialog(environment, { duplicate = false, versionChange = false } = {}) {
@@ -295,7 +310,7 @@ function showCatalogDialog(kind, item, { review = false } = {}) {
     form.elements.file.value = item?.file ?? ''
     form.elements.order.value = item?.order ?? 100
     form.elements.description.value = item?.description ?? ''
-    selectVersions(form.elements.versions, item?.versions ?? [])
+    selectVersions(form, item?.versions?.length ? item.versions : state.data.catalog.versions.map(version => version.id))
   } else {
     form.elements.name.value = item?.name ?? ''
     form.elements.sourceKind.value = item?.source?.kind ?? (item?.spec?.startsWith('link:') ? 'local' : 'npm')
@@ -305,7 +320,7 @@ function showCatalogDialog(kind, item, { review = false } = {}) {
     form.elements.sourceRef.value = item?.source?.requestedRef ?? item?.source?.ref ?? 'HEAD'
     form.elements.packageName.value = item?.packageName ?? ''
     form.elements.description.value = item?.description ?? ''
-    selectVersions(form.elements.versions, item?.versions ?? [])
+    selectVersions(form, item?.versions?.length ? item.versions : state.data.catalog.versions.map(version => version.id))
     updatePluginSourceFields(form.elements.sourceKind.value)
   }
   if (kind !== 'versions') {
@@ -314,8 +329,10 @@ function showCatalogDialog(kind, item, { review = false } = {}) {
   $(`#${singular}-dialog`).showModal()
 }
 
-function selectVersions(select, values) {
-  for (const option of select.options) option.selected = values.includes(option.value)
+function selectVersions(form, values) {
+  const selected = new Set(values)
+  for (const input of form.querySelectorAll('[name=versions]')) input.checked = selected.has(input.value)
+  updateVersionSelectionSummary(form)
 }
 
 function updatePluginSourceFields(kind) {
@@ -387,7 +404,7 @@ async function environmentAction(card, action) {
   const environment = state.data.environments.find(item => item.id === id)
   if (action === 'edit') return showEnvironmentDialog(environment)
   if (action === 'duplicate') return showEnvironmentDialog(environment, { duplicate: true })
-  if (action === 'open') return window.open(`http://127.0.0.1:${environment.port}/`, '_blank', 'noopener')
+  if (action === 'open') return window.open(`/api/environments/${encodeURIComponent(id)}/open`, '_blank', 'noopener')
   if (action === 'logs') return openLogs(id)
   if (action === 'delete') return showEnvironmentDelete(environment)
   if (action === 'build') {
@@ -423,11 +440,13 @@ async function openLogs(id, kind = 'runtime') {
 async function registerPatch(event) {
   event.preventDefault()
   const form = event.currentTarget
+  const versions = selectedValues(form, 'versions')
+  if (!versions.length) throw new Error('请至少选择一个兼容的 DSH 版本')
   await api('/api/catalog/patches', { method: 'POST', body: JSON.stringify({
     id: form.elements.id.value,
     name: form.elements.name.value,
     file: form.elements.file.value,
-    versions: [...form.elements.versions.selectedOptions].map(option => option.value),
+    versions,
     order: Number(form.elements.order.value),
     description: form.elements.description.value,
   }) })
@@ -437,6 +456,9 @@ async function registerPatch(event) {
 async function registerPlugin(event) {
   event.preventDefault()
   const form = event.currentTarget
+  const editing = Boolean(form.elements.editing.value)
+  const versions = selectedValues(form, 'versions')
+  if (!versions.length) throw new Error('请至少选择一个兼容的 DSH 版本')
   await api('/api/catalog/plugins', { method: 'POST', body: JSON.stringify({
     id: form.elements.id.value,
     name: form.elements.name.value,
@@ -445,10 +467,14 @@ async function registerPlugin(event) {
     sourceLocation: form.elements.sourceKind.value === 'git' ? form.elements.gitLocation.value : form.elements.localLocation.value,
     sourceRef: form.elements.sourceRef.value,
     packageName: form.elements.packageName.value,
-    versions: [...form.elements.versions.selectedOptions].map(option => option.value),
+    versions,
     description: form.elements.description.value,
   }) })
-  $('#plugin-dialog').close(); form.reset(); toast('插件来源与兼容版本登记任务已开始；登记后可在实例配置中选择安装'); switchTab('activity'); await refresh({ quiet: true })
+  $('#plugin-dialog').close()
+  form.reset()
+  toast(`${editing ? '插件更新' : '插件登记'}任务已开始；当前保留在插件目录，可在“任务与记录”查看进度`)
+  await refresh({ quiet: true })
+  focusCatalogSection('plugin-catalog-panel')
 }
 
 function showRemoveDialog(environment, kind, extensionId) {
@@ -557,6 +583,23 @@ function switchTab(name) {
   $$('.view').forEach(view => view.classList.toggle('active', view.id === `view-${name}`))
 }
 
+function focusCatalogSection(id, { behavior = 'auto' } = {}) {
+  switchTab('catalog')
+  const section = document.getElementById(id)
+  if (!section) return
+  $$('.catalog-nav button').forEach(button => {
+    const active = button.dataset.catalogTarget === id
+    button.classList.toggle('active', active)
+    if (active) button.setAttribute('aria-current', 'location')
+    else button.removeAttribute('aria-current')
+  })
+  section.classList.remove('catalog-focus')
+  section.scrollIntoView({ behavior, block: 'start' })
+  requestAnimationFrame(() => section.classList.add('catalog-focus'))
+  clearTimeout(focusCatalogSection.timer)
+  focusCatalogSection.timer = setTimeout(() => section.classList.remove('catalog-focus'), 1200)
+}
+
 document.addEventListener('click', async event => {
   const tab = event.target.closest('[data-tab]')
   if (tab) switchTab(tab.dataset.tab)
@@ -565,6 +608,15 @@ document.addEventListener('click', async event => {
     const type = opener.dataset.open
     if (type === 'environment') showEnvironmentDialog()
     else showCatalogDialog({ version: 'versions', patch: 'patches', plugin: 'plugins' }[type])
+  }
+  const catalogTarget = event.target.closest('[data-catalog-target]')
+  if (catalogTarget) focusCatalogSection(catalogTarget.dataset.catalogTarget)
+  const versionAction = event.target.closest('[data-version-action]')
+  if (versionAction) {
+    const form = versionAction.closest('form')
+    const checked = versionAction.dataset.versionAction === 'all'
+    for (const input of form.querySelectorAll('[name=versions]')) input.checked = checked
+    updateVersionSelectionSummary(form)
   }
   const closer = event.target.closest('[data-close]')
   if (closer) {
@@ -640,6 +692,11 @@ $('#copy-for-version-change').addEventListener('click', copyForVersionChange)
 $('#patch-form').addEventListener('submit', event => registerPatch(event).catch(error => toast(error.message, true)))
 $('#plugin-form').addEventListener('submit', event => registerPlugin(event).catch(error => toast(error.message, true)))
 $('#plugin-form [name=sourceKind]').addEventListener('change', event => updatePluginSourceFields(event.target.value))
+for (const form of [$('#patch-form'), $('#plugin-form')]) {
+  form.addEventListener('change', event => {
+    if (event.target.matches('[name=versions]')) updateVersionSelectionSummary(form)
+  })
+}
 $('#version-form').addEventListener('submit', event => registerVersion(event).catch(error => toast(error.message, true)))
 $('#version-form [name=sourceKind]').addEventListener('change', event => updateVersionSourceHelp(event.target.value))
 $('#refresh').addEventListener('click', () => refresh())
