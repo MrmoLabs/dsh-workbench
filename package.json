@@ -1,7 +1,7 @@
 {
-  "name": "dsh-threadmap-workspace",
+  "name": "dsh-workbench",
   "version": "0.1.0",
-  "description": "ThreadMap and a portable local environment manager for compatible DeepSeek Harness releases.",
+  "description": "A portable multi-instance workbench for DeepSeek Harness versions, plugins, and patches, with built-in ThreadMap support.",
   "private": true,
   "license": "MIT",
   "type": "module",

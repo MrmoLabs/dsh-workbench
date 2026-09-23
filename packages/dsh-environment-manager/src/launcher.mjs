@@ -1,7 +1,7 @@
 import { get } from 'node:http'
 import { DEFAULT_HOST, DEFAULT_PORT } from './core/defaults.mjs'
 
-const MANAGER_TITLE = /<title>\s*DSH 环境管理器\s*<\/title>/u
+const MANAGER_TITLE = /<title>\s*DSH Workbench\s*<\/title>/u
 
 export function managerAddress(args = [], env = process.env) {
   const option = (name, fallback) => {

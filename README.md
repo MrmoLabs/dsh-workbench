@@ -1,6 +1,6 @@
-# ThreadMap and the DSH Environment Manager
+# DSH Workbench
 
-ThreadMap turns DeepSeek Harness (DSH) conversations into a branchable, navigable question-and-answer tree. This repository includes the ThreadMap plugin, exact-version compatibility patches, and a local environment manager for assembling, running, and moving isolated DSH instances.
+A local workbench for managing DeepSeek Harness (DSH) releases, patches, plugins, and multiple isolated instances. It includes ThreadMap as its first built-in extension. ThreadMap turns DSH conversations into a branchable, navigable question-and-answer tree, while the workbench can also manage other DSH plugins and version combinations.
 
 [简体中文](README.zh-CN.md) · [Manager guide](packages/dsh-environment-manager/README.md) · [Contributing](CONTRIBUTING.md)
 

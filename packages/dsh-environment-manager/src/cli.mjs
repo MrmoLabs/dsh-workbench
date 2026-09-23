@@ -33,7 +33,7 @@ const jobs = new JobManager()
 const application = createManagerServer({ store, manager, officialSources, pluginSources, jobs, host, port })
 await application.listen()
 
-console.log(`DSH 环境管理器已启动：http://${host}:${port}`)
+console.log(`DSH 多实例工作台已启动：http://${host}:${port}`)
 console.log(`管理数据：${dataRoot}`)
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

@@ -37,7 +37,7 @@ describe('manager launcher', () => {
   })
 
   it('recognizes the manager page and distinguishes another service on the port', async () => {
-    const managerUrl = await serve('<title>DSH 环境管理器</title>')
+    const managerUrl = await serve('<title>DSH Workbench</title>')
     const otherUrl = await serve('<title>Other service</title>')
 
     assert.deepEqual(await probeManager({ url: managerUrl }), { isManager: true, occupied: true })

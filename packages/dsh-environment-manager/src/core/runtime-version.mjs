@@ -8,7 +8,7 @@ export function supportsNodeVersion(version = process.versions.node) {
 
 export function assertSupportedNodeVersion(version = process.versions.node) {
   if (supportsNodeVersion(version)) return
-  throw new Error(`当前 Node.js ${version} 不受支持；DSH 环境管理器需要 ${REQUIRED_NODE}`)
+  throw new Error(`当前 Node.js ${version} 不受支持；DSH 多实例工作台需要 ${REQUIRED_NODE}`)
 }
 
 export { REQUIRED_NODE }

@@ -15,18 +15,18 @@ function openBrowser() {
     windowsHide: true,
   })
   browser.once('error', (error) => {
-    console.error(`[DSH Manager] Could not open a browser automatically: ${error.message}`)
-    console.error(`[DSH Manager] Open this address manually: ${address.url}`)
+    console.error(`[DSH Workbench] Could not open a browser automatically: ${error.message}`)
+    console.error(`[DSH Workbench] Open this address manually: ${address.url}`)
   })
   browser.unref()
 }
 
 if (existing.isManager) {
-  console.log(`[DSH Manager] The manager is already running at ${address.url}`)
+  console.log(`[DSH Workbench] The manager is already running at ${address.url}`)
   openBrowser()
 } else if (existing.occupied) {
-  console.error(`[DSH Manager] ${address.host}:${address.port} is occupied by another HTTP service.`)
-  console.error('[DSH Manager] Choose another port, for example: start-manager.cmd --port 3092')
+  console.error(`[DSH Workbench] ${address.host}:${address.port} is occupied by another HTTP service.`)
+  console.error('[DSH Workbench] Choose another port, for example: start-manager.cmd --port 3092')
   process.exitCode = 1
 } else {
   try {
@@ -34,10 +34,10 @@ if (existing.isManager) {
     openBrowser()
   } catch (error) {
     if (error?.code === 'EADDRINUSE') {
-      console.error(`[DSH Manager] ${address.host}:${address.port} became occupied before startup.`)
-      console.error('[DSH Manager] Choose another port, for example: start-manager.cmd --port 3092')
+      console.error(`[DSH Workbench] ${address.host}:${address.port} became occupied before startup.`)
+      console.error('[DSH Workbench] Choose another port, for example: start-manager.cmd --port 3092')
     } else {
-      console.error('[DSH Manager] Startup failed:', error)
+      console.error('[DSH Workbench] Startup failed:', error)
     }
     process.exitCode = 1
   }

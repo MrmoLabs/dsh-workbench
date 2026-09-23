@@ -1,6 +1,6 @@
-# ThreadMap 与 DSH 环境管理器
+# DSH 多实例工作台
 
-ThreadMap 将 DeepSeek Harness（DSH）对话组织成可分支、可回溯、可导航的问答树。本仓库不仅包含 ThreadMap 插件，还内置精确版本补丁和一个本地环境管理器，用来组装、运行和迁移彼此隔离的 DSH 实例。
+这是一个用于维护 DeepSeek Harness（DSH）版本、补丁、插件和多实例运行的本地工作台，内置 ThreadMap 插件作为首个核心扩展。ThreadMap 将 DSH 对话组织成可分支、可回溯、可导航的问答树；工作台也可以继续登记其他 DSH 插件和版本组合。
 
 [English](README.md) · [环境管理器完整说明](packages/dsh-environment-manager/README.zh.md) · [贡献指南](CONTRIBUTING.md)
 

@@ -12,7 +12,7 @@ if not defined DESTINATION exit /b 2
 
 where node.exe >nul 2>nul
 if errorlevel 1 (
-  echo [DSH Manager] Node.js was not found.
+  echo [DSH Workbench] Node.js was not found.
   exit /b 1
 )
 
