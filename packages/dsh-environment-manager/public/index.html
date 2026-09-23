@@ -167,11 +167,6 @@
         <label>应用顺序<input name="order" type="number" value="100"></label>
         <label>说明<textarea name="description" rows="3"></textarea></label>
       </div>
-      <fieldset id="plugin-media-editor" hidden>
-        <legend>封面与截图</legend>
-        <label>添加截图<input id="plugin-media-input" type="file" accept="image/png,image/jpeg,image/webp" multiple><span class="field-help">最多 6 张，每张不超过 5 MB；点击缩略图可设为封面。</span></label>
-        <div id="plugin-media-list" class="plugin-media-editor"></div>
-      </fieldset>
       <p class="hint">登记时自动计算 SHA-256；构建前再次校验，避免 AI 更新补丁后误用旧审核结果。</p>
       <div class="dialog-actions"><button type="button" data-close>取消</button><button class="primary" type="submit">登记补丁</button></div>
     </form>
@@ -198,6 +193,11 @@
         </fieldset>
         <label>说明<textarea name="description" rows="3"></textarea></label>
       </div>
+      <fieldset id="plugin-media-editor" hidden>
+        <legend>封面与截图</legend>
+        <label>添加截图<input id="plugin-media-input" type="file" accept="image/png,image/jpeg,image/webp" multiple><span class="field-help">最多 6 张，每张不超过 5 MB；点击缩略图可设为封面。</span></label>
+        <div id="plugin-media-list" class="plugin-media-editor"></div>
+      </fieldset>
       <div class="explain-box"><strong>统一安装流程</strong><p id="plugin-source-help">npm 来源只保存包 spec。构建实例时，管理器调用目标 DSH 版本的插件安装命令，将它安装到该实例自己的 Profile。</p><p>Git 与本地源码不会改成另一套安装机制：管理器先制作实例专属快照，再把快照路径交给同一个 DSH 插件安装命令。</p></div>
       <div class="dialog-actions"><button type="button" data-close>取消</button><button class="primary" type="submit">登记插件</button></div>
     </form>

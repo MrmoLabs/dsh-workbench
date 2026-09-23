@@ -21,3 +21,12 @@ test('plugin registration stays in the catalog workflow', async () => {
   assert.doesNotMatch(registerPlugin, /switchTab\('activity'\)/)
   assert.match(registerPlugin, /focusCatalogSection\('plugin-catalog-panel'/)
 })
+
+test('plugin screenshots are edited inside the plugin dialog', async () => {
+  const html = await readFile(new URL('index.html', publicRoot), 'utf8')
+  const patchDialog = html.slice(html.indexOf('<dialog id="patch-dialog"'), html.indexOf('<dialog id="plugin-dialog"'))
+  const pluginDialog = html.slice(html.indexOf('<dialog id="plugin-dialog"'), html.indexOf('<dialog id="version-dialog"'))
+
+  assert.doesNotMatch(patchDialog, /id="plugin-media-editor"/)
+  assert.match(pluginDialog, /id="plugin-media-editor"/)
+})
