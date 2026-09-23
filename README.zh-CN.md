@@ -39,8 +39,8 @@ ThreadMap 依赖 DSH 提供的会话投影、分支操作和右侧面板扩展�
 - Node.js `^22.19.0` 或 `>=24.0.0`；不支持 Node.js 23
 
 ```powershell
-git clone <你的仓库或 Fork 地址> dsh-threadmap
-cd dsh-threadmap
+git clone https://github.com/MrmoLabs/dsh-workbench.git dsh-workbench
+cd dsh-workbench
 npm.cmd run manager
 ```
 
@@ -108,7 +108,7 @@ ThreadMap 源码开发必须针对一个精确 DSH 版本进行。管理器测�
 
 ## 开源状态
 
-仓库已经具备本地开源基线：中英文说明、MIT License、贡献指南和 CI 配置均已包含。创建 GitHub 仓库、设置远程地址和首次推送需要由维护者明确执行。
+本项目的公开仓库地址为 [MrmoLabs/dsh-workbench](https://github.com/MrmoLabs/dsh-workbench)，采用 MIT License，欢迎提交贡献与兼容性更新。
 
 ## 许可证
 

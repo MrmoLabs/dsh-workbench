@@ -39,8 +39,8 @@ Requirements:
 - Node.js `^22.19.0` or `>=24.0.0`; Node.js 23 is not supported
 
 ```powershell
-git clone <your-repository-or-fork-url> dsh-threadmap
-cd dsh-threadmap
+git clone https://github.com/MrmoLabs/dsh-workbench.git dsh-workbench
+cd dsh-workbench
 npm.cmd run manager
 ```
 
@@ -98,7 +98,7 @@ Machine state, downloaded source, source maps, and incremental compiler caches a
 
 ## Open-source status
 
-The repository contains a local open-source baseline: bilingual documentation, an MIT license, contribution guidance, and CI configuration. Creating the public GitHub repository, configuring its remote, and performing the first push remain explicit maintainer actions.
+The canonical public repository is [MrmoLabs/dsh-workbench](https://github.com/MrmoLabs/dsh-workbench). The project is released under the MIT License; contributions and compatibility updates are welcome.
 
 ## License
 
