@@ -170,3 +170,23 @@ test('new DSH versions inherit plugin compatibility as pending in one operation'
     await rm(dataRoot, { recursive: true, force: true })
   }
 })
+
+test('settings persist portable and absolute project paths', async () => {
+  const dataRoot = await mkdtemp(join(tmpdir(), 'dsh-manager-settings-'))
+  const workspaceRoot = join(import.meta.dirname, '..', '..', '..')
+  const store = new ManagerStore({ dataRoot, workspaceRoot })
+  try {
+    await store.load()
+    await store.updateSettings({
+      defaultProfile: 'desktop', startPort: 4100, pluginCompatibilityPolicy: 'prompt',
+      officialRepository: 'https://github.com/deepseek-ai/deepseek-harness.git', officialTagPrefix: 'dsh-v',
+      paths: { patchDirectory: '@workspace/custom-patches', pluginDirectory: '@data/plugins', portableDirectory: 'D:/Portable', pnpmStore: '@workspace/.pnpm-store' },
+    })
+    assert.equal(store.get().settings.defaultProfile, 'desktop')
+    assert.equal(store.get().settings.startPort, 4100)
+    assert.equal(store.resolveConfiguredPath('@workspace/custom-patches'), join(workspaceRoot, 'custom-patches'))
+    assert.equal(store.resolveConfiguredPath('@data/plugins'), join(dataRoot, 'plugins'))
+  } finally {
+    await rm(dataRoot, { recursive: true, force: true })
+  }
+})

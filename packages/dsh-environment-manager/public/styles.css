@@ -153,6 +153,14 @@ main { padding: 28px 32px 48px; max-width: 1500px; margin: 0 auto; }
 .cache-grid p { margin: 5px 0 8px; color: var(--muted); font-size: 12px; }
 .cache-grid code { display: block; color: var(--accent); font-size: 11px; overflow-wrap: anywhere; }
 .activity-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.settings-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.settings-panel { min-width: 0; }
+.path-readonly { display: grid; gap: 4px; margin-bottom: 12px; }
+.path-readonly span { color: var(--muted); font-size: 11px; }
+.path-readonly code, .setting-path code { overflow-wrap: anywhere; color: var(--accent); font-size: 11px; }
+.setting-path { display: grid; grid-template-columns: minmax(150px, .65fr) 1fr; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+.setting-path code { grid-column: 1 / -1; }
+.maintenance-panel p { color: var(--muted); }
 .timeline-item { display: grid; grid-template-columns: 10px 1fr; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
 .timeline-item:first-child { border-top: 0; }
 .timeline-dot { width: 7px; height: 7px; background: var(--muted); margin-top: 7px; border-radius: 50%; }
@@ -225,5 +233,5 @@ pre { background: var(--code-bg); border: 1px solid var(--line); padding: 16px; 
 #toast { position: fixed; right: 22px; bottom: 22px; max-width: 430px; padding: 11px 14px; background: var(--text); color: var(--toast-ink); transform: translateY(20px); opacity: 0; pointer-events: none; transition: .15s ease; }
 #toast.show { transform: translateY(0); opacity: 1; }
 #toast.error { background: var(--danger); }
-@media (max-width: 900px) { .catalog-columns, .activity-layout, .workflow-strip, .cache-grid { grid-template-columns: 1fr; } .summary-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 900px) { .catalog-columns, .activity-layout, .settings-layout, .workflow-strip, .cache-grid { grid-template-columns: 1fr; } .summary-grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 620px) { .topbar, .section-heading, .official-heading, .tag-row { align-items: flex-start; flex-direction: column; } .topbar, main { padding-left: 18px; padding-right: 18px; } .tabs { padding: 0 18px; } .catalog-nav { overflow-x: auto; } .catalog-nav > span { display: none; } .catalog-nav button { flex: 0 0 auto; } .environment-grid, .form-grid.two { grid-template-columns: 1fr; } .span-two { grid-column: auto; } .topbar-actions { width: 100%; justify-content: space-between; } .tag-actions { width: 100%; justify-content: space-between; } }

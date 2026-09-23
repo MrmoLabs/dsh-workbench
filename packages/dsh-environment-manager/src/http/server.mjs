@@ -69,6 +69,11 @@ async function handleApi(request, response, url, context) {
     send(response, 200, {
       schemaVersion: state.schemaVersion,
       settings: state.settings,
+      resolvedSettings: {
+        workspaceRoot: store.workspaceRoot,
+        dataRoot: store.dataRoot,
+        paths: Object.fromEntries(Object.entries(state.settings.paths).map(([key, value]) => [key, store.resolveConfiguredPath(value)])),
+      },
       catalog: state.catalog,
       official: {
         ...state.official,
@@ -107,6 +112,10 @@ async function handleApi(request, response, url, context) {
   if (method === 'POST' && url.pathname === '/api/official/check') {
     const job = jobs.create('official-check', 'official-tags', log => officialSources.check(log))
     send(response, 202, job)
+    return
+  }
+  if (method === 'POST' && url.pathname === '/api/settings') {
+    send(response, 200, await store.updateSettings(await readBody(request)))
     return
   }
   if (method === 'POST' && parts[1] === 'official' && parts[2] === 'tags' && parts[3] && parts[4] === 'download') {

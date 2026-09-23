@@ -108,6 +108,31 @@ export class ManagerStore {
     return join(this.dataRoot, 'archives', 'environments')
   }
 
+  resolveConfiguredPath(value) {
+    const decoded = this.pathCodec.decode(String(value || ''))
+    if (!/^(?:[A-Za-z]:[\\/]|\/)/.test(decoded)) throw new Error(`路径必须使用 @workspace/、@data/ 或绝对路径：${value}`)
+    return resolve(decoded)
+  }
+
+  async updateSettings(input) {
+    const settings = this.get().settings
+    settings.defaultProfile = assertId(input.defaultProfile || 'web', '默认 Profile')
+    settings.startPort = assertPort(input.startPort)
+    if (!['inherit-pending', 'prompt', 'none'].includes(input.pluginCompatibilityPolicy)) throw new Error('不支持的新版本插件继承策略')
+    settings.pluginCompatibilityPolicy = input.pluginCompatibilityPolicy
+    for (const key of ['patchDirectory', 'pluginDirectory', 'portableDirectory', 'pnpmStore']) {
+      const value = String(input.paths?.[key] || '').trim()
+      this.resolveConfiguredPath(value)
+      settings.paths[key] = value
+    }
+    const repository = String(input.officialRepository || '').trim()
+    if (!/^https?:\/\//i.test(repository)) throw new Error('官方仓库必须是 HTTP(S) 地址')
+    this.get().official.repository = repository
+    this.get().official.tagPrefix = String(input.officialTagPrefix || 'dsh-v').trim()
+    await this.record('settings.updated', '环境管理器设置已更新', 'manager')
+    return settings
+  }
+
   findVersion(id) {
     const version = this.get().catalog.versions.find(item => item.id === id)
     if (!version) throw new Error(`找不到 DSH 版本：${id}`)

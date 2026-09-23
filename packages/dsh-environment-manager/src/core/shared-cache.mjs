@@ -8,7 +8,9 @@ export class SharedCacheManager {
     this.store = store
     this.environment = environment
     this.platform = platform
+    const settingStore = typeof store.get === 'function' ? store.get().settings?.paths?.pnpmStore : undefined
     const configuredStore = environment.DSH_ENV_MANAGER_PNPM_STORE
+      || settingStore && store.resolveConfiguredPath(settingStore)
     const workspaceStore = join(store.workspaceRoot, '.pnpm-store')
     const useWorkspaceStore = !configuredStore && existsSync(workspaceStore)
     this.paths = {

@@ -24,6 +24,7 @@
     <button class="tab active" data-tab="environments">环境</button>
     <button class="tab" data-tab="catalog">源码与扩展目录</button>
     <button class="tab" data-tab="activity">任务与记录</button>
+    <button class="tab" data-tab="settings">设置</button>
   </nav>
 
   <main>
@@ -88,6 +89,40 @@
         <article class="panel"><h3>后台任务</h3><div id="job-list" class="timeline"></div></article>
         <article class="panel"><h3>操作记录</h3><div id="activity-list" class="timeline"></div></article>
       </div>
+    </section>
+
+    <section id="view-settings" class="view">
+      <div class="section-heading"><div><p class="eyebrow">MANAGER SETTINGS</p><h2>设置</h2><p class="section-copy">统一管理新实例默认值、兼容策略、项目路径和官方来源。</p></div></div>
+      <form id="settings-form" class="settings-layout">
+        <article class="panel settings-panel">
+          <h3>常规默认值</h3>
+          <div class="form-grid two">
+            <label>默认 Profile<input name="defaultProfile" required></label>
+            <label>新实例起始端口<input name="startPort" type="number" min="1024" max="65535" required></label>
+            <label class="span-two">新版本插件策略<select name="pluginCompatibilityPolicy"><option value="inherit-pending">自动继承并标记待验证（推荐）</option><option value="prompt">仅提示使用继承助手</option><option value="none">不自动继承</option></select></label>
+            <label class="span-two">界面主题<select name="theme"><option value="light">亮色</option><option value="dark">深色</option></select></label>
+          </div>
+        </article>
+        <article class="panel settings-panel">
+          <h3>项目位置</h3>
+          <div class="path-readonly"><span>当前项目根目录</span><code id="settings-workspace-root"></code></div>
+          <div class="path-readonly"><span>管理数据目录</span><code id="settings-data-root"></code></div>
+          <p class="panel-help">下列路径可选择相对项目、相对管理数据或绝对路径；页面会显示最终解析位置。</p>
+          <div id="settings-paths" class="form-grid"></div>
+        </article>
+        <article class="panel settings-panel">
+          <h3>官方 DSH 来源</h3>
+          <div class="form-grid">
+            <label>Git 仓库地址<input name="officialRepository" type="url" required></label>
+            <label>Tag 前缀<input name="officialTagPrefix" required></label>
+          </div>
+        </article>
+        <article class="panel settings-panel maintenance-panel">
+          <h3>维护与移动</h3>
+          <p>便携副本会保留 ThreadMap 内置目录、补丁登记、插件媒体和实例用户数据；机器相关构建会在目标电脑重建。</p>
+          <div class="dialog-actions"><button class="primary" type="submit">保存设置</button></div>
+        </article>
+      </form>
     </section>
   </main>
 

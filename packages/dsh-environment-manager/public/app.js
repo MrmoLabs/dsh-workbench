@@ -1,4 +1,4 @@
-const state = { data: null, logEnvironment: null, logKind: 'runtime', pendingRemoval: null, pendingCatalogDelete: null, pendingEnvironmentDelete: null, sourceVersion: null, sourcePath: '', poll: null }
+const state = { data: null, logEnvironment: null, logKind: 'runtime', pendingRemoval: null, pendingCatalogDelete: null, pendingEnvironmentDelete: null, sourceVersion: null, sourcePath: '', poll: null, settingsDirty: false }
 const $ = selector => document.querySelector(selector)
 const $$ = selector => [...document.querySelectorAll(selector)]
 
@@ -78,6 +78,62 @@ function render() {
   renderSharedCache()
   renderActivity()
   populateForms()
+  renderSettings()
+}
+
+const settingPathLabels = {
+  patchDirectory: '补丁默认目录',
+  pluginDirectory: '本地插件默认目录',
+  portableDirectory: '便携副本默认目录',
+  pnpmStore: '共享 pnpm Store',
+}
+
+function renderSettings() {
+  if (state.settingsDirty) return
+  const form = $('#settings-form')
+  const settings = state.data.settings
+  form.elements.defaultProfile.value = settings.defaultProfile
+  form.elements.startPort.value = settings.startPort
+  form.elements.pluginCompatibilityPolicy.value = settings.pluginCompatibilityPolicy
+  form.elements.theme.value = document.documentElement.dataset.theme
+  form.elements.officialRepository.value = state.data.official.repository
+  form.elements.officialTagPrefix.value = state.data.official.tagPrefix
+  $('#settings-workspace-root').textContent = state.data.resolvedSettings.workspaceRoot
+  $('#settings-data-root').textContent = state.data.resolvedSettings.dataRoot
+  $('#settings-paths').innerHTML = Object.entries(settingPathLabels).map(([key, label]) => {
+    const parsed = parseConfiguredPath(settings.paths[key])
+    return `<div class="setting-path" data-setting-path="${esc(key)}"><label>${esc(label)}<select data-path-mode><option value="workspace" ${parsed.mode === 'workspace' ? 'selected' : ''}>项目相对路径</option><option value="data" ${parsed.mode === 'data' ? 'selected' : ''}>管理数据相对路径</option><option value="absolute" ${parsed.mode === 'absolute' ? 'selected' : ''}>绝对路径</option></select></label><label>路径<input data-path-value value="${esc(parsed.value)}" required></label><code>${esc(state.data.resolvedSettings.paths[key])}</code></div>`
+  }).join('')
+}
+
+function parseConfiguredPath(value) {
+  if (value.startsWith('@workspace/')) return { mode: 'workspace', value: value.slice('@workspace/'.length) }
+  if (value.startsWith('@data/')) return { mode: 'data', value: value.slice('@data/'.length) }
+  return { mode: 'absolute', value }
+}
+
+function configuredPathValue(element) {
+  const mode = element.querySelector('[data-path-mode]').value
+  const value = element.querySelector('[data-path-value]').value.trim().replaceAll('\\', '/')
+  return mode === 'workspace' ? `@workspace/${value.replace(/^\/+/, '')}` : mode === 'data' ? `@data/${value.replace(/^\/+/, '')}` : value
+}
+
+async function saveSettings(event) {
+  event.preventDefault()
+  const form = event.currentTarget
+  const paths = Object.fromEntries($$('[data-setting-path]').map(element => [element.dataset.settingPath, configuredPathValue(element)]))
+  await api('/api/settings', { method: 'POST', body: JSON.stringify({
+    defaultProfile: form.elements.defaultProfile.value,
+    startPort: Number(form.elements.startPort.value),
+    pluginCompatibilityPolicy: form.elements.pluginCompatibilityPolicy.value,
+    officialRepository: form.elements.officialRepository.value,
+    officialTagPrefix: form.elements.officialTagPrefix.value,
+    paths,
+  }) })
+  applyTheme(form.elements.theme.value)
+  state.settingsDirty = false
+  toast('设置已保存；共享 Store 路径将在下次启动管理器时生效')
+  await refresh({ quiet: true })
 }
 
 function renderOfficialTags() {
@@ -265,7 +321,7 @@ function showEnvironmentDialog(environment, { duplicate = false, versionChange =
   form.elements.versionId.value = alternateVersion ?? environment?.versionId ?? state.data.catalog.versions[0]?.id ?? ''
   form.elements.versionId.disabled = versionLocked
   form.elements.port.value = duplicate ? nextPort() : environment?.port ?? nextPort()
-  form.elements.profile.value = environment?.profile ?? 'web'
+  form.elements.profile.value = environment?.profile ?? state.data.settings.defaultProfile
   renderCompatibilityChoices(form.elements.versionId.value, environment)
   $('#environment-version-lock').hidden = !versionLocked
   $('#environment-dialog-title').textContent = versionChange ? '复制为新版本实例' : duplicate ? '复制为独立实例' : editing ? '配置独立实例' : '新建独立实例'
@@ -420,7 +476,7 @@ async function savePluginCompatibility(event) {
 
 function nextPort() {
   const used = new Set(state.data.environments.map(item => item.port))
-  let port = 3081
+  let port = state.data.settings.startPort
   while (used.has(port)) port += 1
   return port
 }
@@ -737,6 +793,8 @@ document.addEventListener('click', async event => {
 })
 
 $('#environment-form [name=versionId]').addEventListener('change', event => renderCompatibilityChoices(event.target.value))
+$('#settings-form').addEventListener('submit', event => saveSettings(event).catch(error => toast(error.message, true)))
+$('#settings-form').addEventListener('input', () => { state.settingsDirty = true })
 $('#theme-toggle').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'))
 $('#environment-form').addEventListener('submit', event => saveEnvironment(event).catch(error => toast(error.message, true)))
 $('#copy-for-version-change').addEventListener('click', copyForVersionChange)

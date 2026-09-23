@@ -82,6 +82,7 @@ export function createDefaultSettings() {
       patchDirectory: '@workspace/patches',
       pluginDirectory: '@workspace/packages',
       portableDirectory: '@workspace/portable-copies',
+      pnpmStore: '@workspace/.pnpm-store',
     },
   }
 }
