@@ -4,6 +4,8 @@ A local workbench for managing DeepSeek Harness (DSH) releases, patches, plugins
 
 [简体中文](README.zh-CN.md) · [Manager guide](packages/dsh-environment-manager/README.md) · [Contributing](CONTRIBUTING.md)
 
+[ThreadMap for DSH Desktop 0.3.0-rc.2](packages/dsh-threadmap/DESKTOP.md) can be installed directly from the Windows ZIP.
+
 ## Why this repository exists
 
 ThreadMap relies on DSH extension points for session projection, branch actions, and right-side panels. Those APIs can differ between DSH releases. This project manages an exact DSH source, its matching patch, the ThreadMap plugin, and isolated runtime data as one reproducible combination—without replacing a global `dsh` installation or breaking an older working instance during an upgrade.

@@ -4,6 +4,8 @@ ThreadMap 将一个 DSH 基准对话组织成可分支、可回溯的一问一�
 
 当前支持 DSH `0.1.5-rc.1`、`0.1.6-alpha.1`、`0.1.6-alpha.2`、`0.1.7-alpha.2`、`0.2.3-alpha.4`，以及 Desktop `0.2.2-rc.5`、`0.3.0-rc.1` 和 `0.3.0-rc.2`。构建 DSH 时应用对应版本的扩展点补丁。ThreadMap 的数据、界面和交互逻辑都在插件中。
 
+Windows DSH Desktop `0.3.0-rc.2` 可使用 [ThreadMap 独立安装包](DESKTOP.md)。
+
 ## 当前能力
 
 - 在右侧栏“开始”页提供 ThreadMap 入口。

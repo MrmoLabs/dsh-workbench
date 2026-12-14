@@ -4,6 +4,8 @@ ThreadMap organizes one DSH base conversation as a branchable, navigable tree wi
 
 The supported DSH versions are `0.1.5-rc.1`, `0.1.6-alpha.1`, `0.1.6-alpha.2`, `0.1.7-alpha.2`, and `0.2.3-alpha.4`, plus Desktop `0.2.2-rc.5`, `0.3.0-rc.1`, and `0.3.0-rc.2`. Apply the matching extension-point patch when building DSH. All ThreadMap data, UI, and interaction logic lives in the plugin.
 
+[Install or build the standalone ZIP for DSH Desktop 0.3.0-rc.2 on Windows](DESKTOP.md).
+
 ## Current capabilities
 
 - Adds a ThreadMap entry to the right-sidebar guide.

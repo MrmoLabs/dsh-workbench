@@ -1,8 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)] [string] $DesktopExe,
-    [Parameter(Mandatory = $true)] [string] $Overlay,
-    [string] $DshHome = (Join-Path $env:USERPROFILE '.dsh')
+    [string] $Overlay,
+    [string] $DshHome = $(if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' })
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,24 +15,28 @@ if (Get-Process -Name $exe.BaseName -ErrorAction SilentlyContinue | Where-Object
     throw 'Quit DSH Desktop from the Application menu before installing ThreadMap.'
 }
 
-$homePath = (Resolve-Path -LiteralPath $DshHome).Path
+$homePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DshHome)
 $profile = Join-Path $homePath 'profiles/desktop'
 $manifest = Join-Path $profile 'package.json'
-$previous = (Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json).dependencies.'dsh-threadmap'
+if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
+    throw "Open DSH Desktop once with DSH_HOME set to '$homePath', then fully quit it and run this installer again."
+}
 $resources = Join-Path $exe.DirectoryName 'resources'
 $launcher = Join-Path $resources 'runtime/cli/bin/dsh.cmd'
 $asar = Join-Path $resources 'app.asar'
 $helper = Join-Path $PSScriptRoot 'dsh-rc5-desktop-package.mjs'
+if (-not $Overlay) { $Overlay = Join-Path $PSScriptRoot 'overlay' }
 $overlayPath = (Resolve-Path -LiteralPath $Overlay).Path
-$stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+$stamp = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
 $localPackages = Join-Path $homePath 'local-packages'
 $package = Join-Path $localPackages "dsh-threadmap-desktop-$release-$stamp"
 $backup = Join-Path $localPackages "dsh-threadmap-profile-backup-$stamp"
 $profileFiles = @('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'cordis.patch.yml')
-$null = New-Item -ItemType Directory -Path $backup
-foreach ($name in $profileFiles) {
-    $file = Join-Path $profile $name
-    if (Test-Path -LiteralPath $file -PathType Leaf) { Copy-Item -LiteralPath $file -Destination $backup }
+
+function Get-CurrentThreadMap {
+    if (Test-Path -LiteralPath $manifest -PathType Leaf) {
+        (Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json).dependencies.'dsh-threadmap'
+    }
 }
 
 function Invoke-PackageTool([string] $operation, [string] $source) {
@@ -47,7 +51,7 @@ function Invoke-PackageTool([string] $operation, [string] $source) {
     } finally {
         $env:ELECTRON_RUN_AS_NODE = $previousNodeMode
     }
-    Get-Content -LiteralPath $stdout
+    Get-Content -LiteralPath $stdout -Encoding UTF8
     if ($process.ExitCode -ne 0) { throw "ThreadMap $operation failed. See $stderr." }
 }
 
@@ -57,8 +61,16 @@ function Invoke-DesktopPlugin([string] $operation, [string] $argument) {
 }
 
 $previousHome = $env:DSH_HOME
+$null = [IO.Directory]::CreateDirectory($localPackages)
+$installLock = [IO.File]::Open((Join-Path $localPackages '.threadmap-install.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 try {
     $env:DSH_HOME = $homePath
+    $previous = Get-CurrentThreadMap
+    $null = [IO.Directory]::CreateDirectory($backup)
+    foreach ($name in $profileFiles) {
+        $file = Join-Path $profile $name
+        if (Test-Path -LiteralPath $file -PathType Leaf) { Copy-Item -LiteralPath $file -Destination $backup }
+    }
     Invoke-PackageTool stage $overlayPath
     try {
         Invoke-DesktopPlugin add ('link:' + $package.Replace('\', '/'))
@@ -66,14 +78,22 @@ try {
     } catch {
         $installError = $_
         try {
-            if ($previous) {
-                Invoke-DesktopPlugin add $previous
-            } elseif ((Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json).dependencies.'dsh-threadmap') {
-                Invoke-DesktopPlugin remove 'dsh-threadmap'
-            }
-            foreach ($name in $profileFiles) {
-                $saved = Join-Path $backup $name
-                if (Test-Path -LiteralPath $saved -PathType Leaf) { Copy-Item -LiteralPath $saved -Destination $profile -Force }
+            try {
+                if ($previous) {
+                    Invoke-DesktopPlugin add $previous
+                } elseif (Get-CurrentThreadMap) {
+                    Invoke-DesktopPlugin remove 'dsh-threadmap'
+                }
+            } finally {
+                foreach ($name in $profileFiles) {
+                    $saved = Join-Path $backup $name
+                    $file = Join-Path $profile $name
+                    if (Test-Path -LiteralPath $saved -PathType Leaf) {
+                        Copy-Item -LiteralPath $saved -Destination $file -Force
+                    } elseif (Test-Path -LiteralPath $file -PathType Leaf) {
+                        Remove-Item -LiteralPath $file -Force
+                    }
+                }
             }
         } catch {
             throw "ThreadMap installation failed: $installError. Rollback failed: $_. Profile backup: $backup"
@@ -84,4 +104,5 @@ try {
     Write-Output "Profile backup: $backup"
 } finally {
     $env:DSH_HOME = $previousHome
+    $installLock.Dispose()
 }

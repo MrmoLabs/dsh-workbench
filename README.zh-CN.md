@@ -4,6 +4,8 @@
 
 [English](README.md) · [环境管理器完整说明](packages/dsh-environment-manager/README.zh.md) · [贡献指南](CONTRIBUTING.md)
 
+已有 DSH Desktop `0.3.0-rc.2` 的用户可以直接使用 [ThreadMap Windows 安装包](packages/dsh-threadmap/DESKTOP.md)。
+
 ## 为什么有这个项目
 
 ThreadMap 依赖 DSH 提供的会话投影、分支操作和右侧面板扩展点，而不同 DSH 版本的接口并不完全相同。本项目把“精确 DSH 源码 + 对应补丁 + ThreadMap 插件 + 独立运行数据”作为一个可复现组合管理，避免覆盖全局 `dsh`，也避免升级时破坏仍可工作的旧实例。

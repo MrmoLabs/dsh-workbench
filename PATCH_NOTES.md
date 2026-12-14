@@ -29,6 +29,8 @@ Desktop `0.3.0-rc.1` 使用自身发行源码构建的两个客户端模块。�
 
 Desktop `0.3.0-rc.2` 的 `ui-conversation` 与 `ui-workspace` 源码与 `0.3.0-rc.1` 相同。两个版本共用表中的源码补丁，客户端替换模块和安装包各自按目标版本构建。
 
+Windows Desktop `0.3.0-rc.2` 的 [独立 ZIP 构建和安装入口](packages/dsh-threadmap/DESKTOP.md) 会重建 ThreadMap 和两个替换模块，并在目标机器安装时绑定其本机 Host。
+
 ## 补丁提供的能力
 
 1. `conversationSubmitTargets`：普通 composer 发送前可异步解析目标 Session；无人认领时仍发送到当前 Session，斜杠命令保持原行为。
@@ -53,6 +55,7 @@ git apply D:\Projects\dsh-threadmap\patches\dsh-0.1.6-alpha.2-threadmap-hooks.pa
 
 ## 当前验证结果
 
+- 2026-12-14 在 Windows PowerShell 5.1 中，从独立 ZIP 离线安装 ThreadMap 到由原生 Desktop `0.3.0-rc.2` 初始化的隔离 Profile。使用带空格的 Desktop 路径验证 Host 绑定，在原生窗口验证追问分支、祖先历史、左栏根会话、废纸篓和恢复。故意禁用替换模块后，安装器恢复了原插件链接和 Profile 文件，随后通过 Desktop CLI 卸载。33 项插件测试通过。
 - 2026-12-14 使用本机 Desktop `0.3.0-rc.2` 的独立 Profile 和本机模型夹具验证原生发送、左栏根会话投影、历史引用与兄弟分支隔离、附件暂存失败重试以及导出续聊。原生窗口验证短预览缓存和刷新、4,321 节点图谱的滚动缩放，以及请求取消。日常 Profile 已安装相同适配包，31 项插件测试通过。
 - 2026-12-13 使用已安装的 Desktop `0.3.0-rc.1` Host、独立 Profile 和本机模型夹具验证原生自动分支、左栏仅显示根会话、历史引用与兄弟分支隔离、导出后续聊。故意中断目标会话的附件暂存后，草稿与附件保留，重试复用原子会话，图谱节点数只增加 1。日常 Desktop Profile 已安装相同适配包，通过 DSH 自带的版本兼容检查。
 - 2026-12-12 在本机已安装的 Windows DSH Desktop `0.2.2-rc.5` 使用 DeepSeek-V4.1-Flash（High）验收。原生输入框发送后，图谱从 1 个节点变为 2 个，子节点回复 `LANTERN/DESKTOP-BRANCH`，左栏继续显示和高亮根会话。导出生成独立的普通会话，续聊得到 `LANTERN/DESKTOP-BRANCH/CONTINUED`。ThreadMap 测试 22 项通过。

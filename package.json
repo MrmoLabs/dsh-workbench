@@ -13,6 +13,7 @@
     "manager": "node packages/dsh-environment-manager/src/cli.mjs",
     "manager:test": "node --test packages/dsh-environment-manager/tests/*.test.mjs",
     "portable:copy": "node scripts/create-portable-copy.mjs",
+    "threadmap:desktop:build": "node scripts/build-dsh-desktop-threadmap.mjs",
     "compat:check": "node scripts/check-dsh-compatibility.mjs",
     "typecheck": "node scripts\\generate-typert.mjs && .reference\\deepseek-harness\\node_modules\\.bin\\tsc.cmd -b tsconfig.host.json tsconfig.client.json --pretty false",
     "test": ".reference\\deepseek-harness\\node_modules\\.bin\\vitest.cmd run packages/dsh-threadmap/tests",
