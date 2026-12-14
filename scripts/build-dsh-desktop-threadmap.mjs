@@ -14,14 +14,11 @@ const desktopVersion = '0.3.0-rc.2'
 const dshCommit = '3c8592f5417a5cb74e52832ac656260f3a3b58ee'
 const patch = join(workspace, 'patches/dsh-0.3.0-rc.1-threadmap-hooks.patch')
 const modules = ['ui-conversation', 'ui-workspace']
-const toolFiles = [
+const toolSources = [
   'packages/client/tsdown.client.ts',
-  'packages/client/modules/src/assets.ts',
-  'packages/client/modules/src/client/manifest.ts',
-  'packages/client/web/src/platform.ts',
-  'scripts/client-build-environment.ts',
-  'scripts/experimental-package-policy.ts',
-  'scripts/bundle-input-isolation.ts',
+  'packages/client/modules/src',
+  'packages/client/web/src',
+  'scripts',
 ]
 const sha256 = contents => createHash('sha256').update(contents).digest('hex')
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'))
@@ -116,10 +113,10 @@ async function buildDesktopClients(scratch, source, buildDeps, archive, overlay)
       symlinkSync(dependency, target, 'junction')
     }
   }
-  for (const file of toolFiles) {
-    const target = join(project, file)
+  for (const entry of toolSources) {
+    const target = join(project, entry)
     mkdirSync(dirname(target), { recursive: true })
-    copyFileSync(join(source, file), target)
+    cpSync(join(source, entry), target, { recursive: true })
   }
   for (const name of modules) {
     const stock = join(dependencies, `@deepseek-ai/dsh-client-${name}`)
@@ -185,7 +182,7 @@ if (existsSync(join(source, '.git'))) {
   const commit = run('git', ['-C', source, 'rev-parse', 'HEAD'], workspace, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
   assert.equal(commit.trim(), dshCommit, `Use DSH source at ${dshCommit}`)
 }
-for (const file of toolFiles) assert(existsSync(join(source, file)), `Missing DSH build script ${file}`)
+for (const entry of toolSources) assert(existsSync(join(source, entry)), `Missing DSH build input ${entry}`)
 const buildDeps = resolve(values['build-deps'] ?? join(source, 'node_modules'))
 const output = resolve(values['output-dir'] ?? join(workspace, '.runtime/threadmap-desktop-release'))
 mkdirSync(output, { recursive: true })
