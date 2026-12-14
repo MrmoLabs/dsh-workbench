@@ -1,0 +1,79 @@
+name: ThreadMap Desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/threadmap-desktop.yml
+      - 'packages/dsh-threadmap/**'
+      - 'patches/dsh-0.3.0-rc.1-threadmap-hooks.patch'
+      - 'scripts/*desktop*'
+      - scripts/generate-typert.mjs
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - 'tsconfig*.json'
+
+permissions:
+  contents: read
+
+jobs:
+  windows-rc2:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      DESKTOP_INSTALLER_URL: https://download.deepseek.com/dsh-desk/bin/win-x64/stable/deepseek-harness-0.3.0-rc.2-win-x64.exe
+      DESKTOP_INSTALLER_SHA512: NZ65rWC/sdicOeSLc57jshUH9ELEtakAJBkWCgR9IoEXKX/8ovks6DuJlNZ7UOp+ASKtGMRp5a4mC5FLKUQISw==
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: deepseek-ai/deepseek-harness
+          ref: 183f08e9c6dde7e36cd2318eaee70b0da08fb35e
+          path: .reference/deepseek-harness
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: deepseek-ai/deepseek-harness
+          ref: 3c8592f5417a5cb74e52832ac656260f3a3b58ee
+          path: .reference/dsh-desktop-rc2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.1
+      - name: Install the plugin workspace dependencies
+        run: npm exec --yes --package=pnpm@11.7.0 -- pnpm install --frozen-lockfile
+      - name: Prepare the ThreadMap TypeScript and Typert toolchain
+        working-directory: .reference/deepseek-harness
+        run: |
+          npm exec --yes --package=pnpm@11.7.0 -- pnpm install --frozen-lockfile
+          npm exec --yes --package=pnpm@11.7.0 -- pnpm run build:lib
+      - name: Prepare the exact Desktop client toolchain
+        working-directory: .reference/dsh-desktop-rc2
+        run: npm exec --yes --package=pnpm@11.28.5 -- pnpm install --frozen-lockfile
+      - name: Install the official Desktop runtime
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'dsh-desktop-0.3.0-rc.2.exe'
+          $desktop = Join-Path $env:RUNNER_TEMP 'dsh-desktop-rc2'
+          curl.exe --fail --location --retry 3 --output $installer $env:DESKTOP_INSTALLER_URL
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $expected = [Convert]::ToHexString([Convert]::FromBase64String($env:DESKTOP_INSTALLER_SHA512))
+          if ((Get-FileHash -LiteralPath $installer -Algorithm SHA512).Hash -cne $expected) { throw 'Unexpected DSH Desktop installer checksum' }
+          $install = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$desktop") -WindowStyle Hidden -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Desktop installation failed ($($install.ExitCode))" }
+          $desktopExe = Join-Path $desktop 'DeepSeek Harness.exe'
+          if ((Get-Item -LiteralPath $desktopExe).VersionInfo.FileVersion -ne '0.3.0-rc.2') { throw 'Unexpected Desktop version' }
+          "THREADMAP_DESKTOP_EXE=$desktopExe" >> $env:GITHUB_ENV
+      - name: Build the installable ZIP
+        run: |
+          npm.cmd run threadmap:desktop:build -- --desktop-exe "$env:THREADMAP_DESKTOP_EXE" --dsh-source .reference/dsh-desktop-rc2
+      - name: Verify the ZIP in a clean Desktop profile
+        run: |
+          $zip = Get-ChildItem -LiteralPath .runtime/threadmap-desktop-release -Filter '*.zip' | Select-Object -First 1
+          ./scripts/test-dsh-desktop-threadmap.ps1 -DesktopExe "$env:THREADMAP_DESKTOP_EXE" -Zip $zip.FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: threadmap-desktop-rc2-windows
+          path: .runtime/threadmap-desktop-release/*.zip*
+          if-no-files-found: error
