@@ -75,6 +75,7 @@ async function refresh({ quiet = false } = {}) {
 }
 
 function render() {
+  $('#desktop-threadmap-panel').hidden = !state.data.desktopThreadMapAvailable
   renderSummary()
   renderEnvironments()
   renderOfficialTags()
@@ -907,6 +908,26 @@ $('#environment-form [name=target]').addEventListener('change', event => {
 })
 $('#settings-form').addEventListener('submit', event => saveSettings(event).catch(error => toast(error.message, true)))
 $('#settings-form').addEventListener('input', () => { state.settingsDirty = true })
+$('#desktop-threadmap-form').addEventListener('submit', async event => {
+  event.preventDefault()
+  const form = event.currentTarget
+  const button = form.querySelector('[type=submit]')
+  const status = $('#desktop-threadmap-status')
+  button.disabled = true
+  status.textContent = '正在检测 Desktop 版本、下载并校验安装包…'
+  try {
+    const { desktopVersion, pluginVersion } = await api('/api/desktop/threadmap/install', {
+      method: 'POST',
+      body: JSON.stringify({ desktopExe: form.elements.desktopExe.value.trim(), dshHome: form.elements.dshHome.value.trim() }),
+    })
+    status.textContent = `已为 DSH Desktop ${desktopVersion} 安装 ThreadMap ${pluginVersion}。重新打开 Desktop 后，在会话右栏进入 ThreadMap。`
+  } catch (error) {
+    status.textContent = error.message
+    toast(error.message, true)
+  } finally {
+    button.disabled = false
+  }
+})
 $('#theme-toggle').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'))
 $('#environment-form').addEventListener('submit', event => saveEnvironment(event).catch(error => toast(error.message, true)))
 $('#copy-for-version-change').addEventListener('click', copyForVersionChange)

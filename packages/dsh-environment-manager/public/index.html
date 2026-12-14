@@ -78,6 +78,16 @@
         <article id="version-catalog-panel" class="panel catalog-section"><h3>DSH 源码基线与命令适配</h3><p class="panel-help">版本目录项定义“从哪里取得源码”以及该版本如何准备、启动和安装插件，是创建实例的基础。</p><div id="version-list" class="catalog-list"></div></article>
         <article id="patch-catalog-panel" class="panel catalog-section"><h3>版本补丁</h3><p class="panel-help">补丁按兼容版本过滤，并在实例源码副本上按顺序应用，不修改本地基线。</p><div id="patch-list" class="catalog-list"></div></article>
       </div>
+      <article id="desktop-threadmap-panel" class="panel catalog-section" hidden>
+        <h3>为本机 DSH Desktop 安装 ThreadMap</h3>
+        <p class="panel-help">当前支持 Windows Desktop 0.3.0-rc.2。首次使用 Desktop 时先打开一次，完全退出后再安装。</p>
+        <form id="desktop-threadmap-form" class="form-grid">
+          <label>DeepSeek Harness.exe <input name="desktopExe" required placeholder="D:\Program\DSHDesktop\DeepSeek Harness.exe"></label>
+          <label>DSH Home（可选） <input name="dshHome" placeholder="留空使用 Desktop 的默认目录"></label>
+          <button type="submit" class="primary">从 GitHub 安装</button>
+          <p id="desktop-threadmap-status" class="meta" role="status"></p>
+        </form>
+      </article>
     </section>
 
     <section id="view-activity" class="view">

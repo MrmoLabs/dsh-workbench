@@ -3,6 +3,7 @@ import { mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs
 import { extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sha256File } from '../core/util.mjs'
+import { installDesktopThreadMap } from '../services/desktop-threadmap.mjs'
 
 const publicRoot = resolve(fileURLToPath(new URL('../../public/', import.meta.url)))
 const contentTypes = {
@@ -107,6 +108,7 @@ async function handleApi(request, response, url, context) {
       jobs: jobs.list(),
       dataRoot: store.dataRoot,
       sharedCache: manager.cache.describe(),
+      desktopThreadMapAvailable: process.platform === 'win32',
     })
     return
   }
@@ -165,6 +167,18 @@ async function handleApi(request, response, url, context) {
   if (method === 'POST' && url.pathname === '/api/official/check') {
     const job = jobs.create('official-check', 'official-tags', log => officialSources.check(log))
     send(response, 202, job)
+    return
+  }
+  if (method === 'POST' && url.pathname === '/api/desktop/threadmap/install') {
+    const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1']
+    if (!loopback.includes(request.socket.remoteAddress)
+      || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+      || (request.headers.origin && request.headers.origin !== url.origin)
+      || request.headers['content-type']?.split(';')[0] !== 'application/json') {
+      send(response, 403, { error: '只能从本机 Workbench 页面安装 Desktop 插件' })
+      return
+    }
+    send(response, 200, await installDesktopThreadMap(await readBody(request), store.dataRoot))
     return
   }
   if (method === 'POST' && url.pathname === '/api/settings') {

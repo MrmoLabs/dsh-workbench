@@ -47,6 +47,10 @@ test('source browser is read-only and instance deletion supports archive mode', 
     })
     const address = await application.listen()
     const base = `http://127.0.0.1:${address.port}`
+    const crossOriginInstall = await fetch(`${base}/api/desktop/threadmap/install`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://example.test' }, body: '{}',
+    })
+    assert.equal(crossOriginInstall.status, 403)
     const directory = await fetch(`${base}/api/catalog/versions/source-test/source`).then(response => response.json())
     assert.equal(directory.type, 'directory')
     assert.equal(directory.entries.some(item => item.name === 'README.md'), true)

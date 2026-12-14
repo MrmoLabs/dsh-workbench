@@ -2,6 +2,10 @@
 
 ## 安装 / Install
 
+在 [ThreadMap GitHub 预发行版](https://github.com/MrmoLabs/dsh-workbench/releases/tag/threadmap-v0.1.0-alpha.1) 下载 ZIP。已启动 Workbench 的 Windows 用户也可以打开「源码与扩展目录」，在「为本机 DSH Desktop 安装 ThreadMap」中填写 Desktop 路径，由 Workbench 下载并校验同一份安装包。
+
+Download the ZIP from the [ThreadMap GitHub prerelease](https://github.com/MrmoLabs/dsh-workbench/releases/tag/threadmap-v0.1.0-alpha.1). On Windows, the Workbench source and extensions catalog can also download and verify the same ZIP for an existing Desktop installation.
+
 安装只需要 ZIP 和 Windows DSH Desktop `0.3.0-rc.2`。如果是刚安装的 Desktop，先打开一次来初始化 Profile，然后从菜单完全退出。将 ZIP 解压到任意目录，从该目录运行下面的 PowerShell 命令，并把 `-DesktopExe` 改成你机器上的 `DeepSeek Harness.exe` 路径。
 
 Installation requires the ZIP and DSH Desktop `0.3.0-rc.2` for Windows. If this is a new Desktop installation, open the app once to initialize its profile, then fully quit it from the menu. Extract the ZIP and run the command below from the extracted directory with `-DesktopExe` set to your installed `DeepSeek Harness.exe`.
@@ -35,3 +39,7 @@ npm.cmd run threadmap:desktop:build -- --desktop-exe 'D:\Program\DSHDesktop\Deep
 默认输出到 `.runtime/threadmap-desktop-release/`。ZIP 文件名同时带 ThreadMap 和 DSH Desktop 版本，并附有 `.sha256` 校验文件。可用 `--output-dir` 指定输出目录。
 
 The default output directory is `.runtime/threadmap-desktop-release/`. The ZIP name includes the ThreadMap and DSH Desktop versions, and the build writes an accompanying `.sha256` file. Use `--output-dir` to choose a different directory.
+
+GitHub Actions 中的 [ThreadMap Desktop 工作流](https://github.com/MrmoLabs/dsh-workbench/actions/workflows/threadmap-desktop.yml) 从固定版本构建 ZIP，并验证在全新 Desktop Profile 中安装和卸载。
+
+The [ThreadMap Desktop workflow](https://github.com/MrmoLabs/dsh-workbench/actions/workflows/threadmap-desktop.yml) builds the ZIP from pinned inputs and checks installation and removal in a fresh Desktop profile.
