@@ -48,7 +48,10 @@ jobs:
         working-directory: .reference/deepseek-harness
         run: |
           npm exec --yes --package=pnpm@11.7.0 -- pnpm install --frozen-lockfile
-          npm exec --yes --package=pnpm@11.7.0 -- pnpm run build:lib
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm exec --yes --package=pnpm@11.7.0 -- pnpm run build:lib:host
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm exec --yes --package=pnpm@11.7.0 -- pnpm run build:lib:client
       - name: Prepare the exact Desktop client toolchain
         working-directory: .reference/dsh-desktop-rc2
         run: npm exec --yes --package=pnpm@11.28.5 -- pnpm install --frozen-lockfile
