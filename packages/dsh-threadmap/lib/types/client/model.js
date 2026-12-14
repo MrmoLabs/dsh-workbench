@@ -114,28 +114,44 @@ export function layoutThreadMapCanvas(nodes, compact = false) {
     };
 }
 export class ThreadMapClientModel {
-    bySession = new Map();
+    rootsBySession = new Map();
+    populatedRoots = new Set();
+    snapshotsByRoot = new Map();
     canvasByMap = new Map();
     listeners = new Set();
     replace(snapshots) {
-        this.bySession.clear();
+        this.rootsBySession.clear();
+        this.populatedRoots.clear();
+        this.snapshotsByRoot.clear();
         for (const snapshot of snapshots)
             this.index(snapshot);
         this.emit();
     }
-    update(snapshot) {
-        const previous = this.bySession.get(snapshot.map.rootSessionId);
-        if (previous?.map.id === snapshot.map.id && previous.revision === snapshot.revision)
-            return;
-        for (const [sessionId, current] of this.bySession) {
-            if (current.map.id === snapshot.map.id)
-                this.bySession.delete(sessionId);
+    /** Merge the startup index without disturbing a graph opened while it was loading. */
+    mergeMembershipIndex({ entries }) {
+        let changed = false;
+        for (const { sessionId, rootSessionId } of entries) {
+            if (this.rootsBySession.has(sessionId))
+                continue;
+            this.indexMembership(sessionId, rootSessionId);
+            changed = true;
         }
+        if (changed)
+            this.emit();
+    }
+    update(snapshot) {
+        const previous = this.snapshotsByRoot.get(snapshot.map.rootSessionId);
+        if (previous?.map.id === snapshot.map.id && previous.revision >= snapshot.revision)
+            return;
         this.index(snapshot);
         this.emit();
     }
+    rootFor(sessionId) {
+        return this.rootsBySession.get(sessionId);
+    }
     get(sessionId) {
-        return this.bySession.get(sessionId);
+        const root = this.rootFor(sessionId);
+        return root === undefined ? undefined : this.snapshotsByRoot.get(root);
     }
     getCanvasState(mapId, defaultViewMode) {
         const current = this.canvasByMap.get(mapId);
@@ -155,19 +171,23 @@ export class ThreadMapClientModel {
     setCanvasState(mapId, state) {
         this.canvasByMap.set(mapId, state);
     }
-    project(list) {
-        const hidden = new Set();
-        for (const snapshot of new Set(this.bySession.values())) {
-            for (const member of snapshot.members)
-                hidden.add(member.sessionId);
-        }
-        if (hidden.size === 0)
+    project(list, keepBlankRoots = false) {
+        if (this.populatedRoots.size === 0)
             return list;
-        const ids = list.ids.filter(id => !hidden.has(id));
+        const ids = list.ids.filter(id => (this.rootFor(id) ?? id) === id);
         let byId = Object.fromEntries(ids.map(id => [id, list.byId[id]]));
+        if (keepBlankRoots) {
+            for (const rootId of this.populatedRoots) {
+                const root = byId[rootId];
+                // A blank baseline can own a populated graph. Keep its sidebar entry
+                // when another conversation becomes active without changing its Session.
+                if (root?.blank === true) {
+                    byId = { ...byId, [rootId]: { ...root, blank: false } };
+                }
+            }
+        }
         const selected = selectedSessionId(list);
-        const selectedMap = selected === undefined ? undefined : this.bySession.get(selected);
-        const rootSessionId = selectedMap?.map.rootSessionId;
+        const rootSessionId = selected === undefined ? undefined : this.rootFor(selected);
         const projected = {
             ...list,
             ids,
@@ -194,9 +214,16 @@ export class ThreadMapClientModel {
         return () => { this.listeners.delete(listener); };
     }
     index(snapshot) {
-        this.bySession.set(snapshot.map.rootSessionId, snapshot);
+        const root = snapshot.map.rootSessionId;
+        this.snapshotsByRoot.set(root, snapshot);
+        this.indexMembership(root, root);
         for (const member of snapshot.members)
-            this.bySession.set(member.sessionId, snapshot);
+            this.indexMembership(member.sessionId, root);
+    }
+    indexMembership(sessionId, root) {
+        this.rootsBySession.set(sessionId, root);
+        if (sessionId !== root)
+            this.populatedRoots.add(root);
     }
     emit() {
         for (const listener of this.listeners)

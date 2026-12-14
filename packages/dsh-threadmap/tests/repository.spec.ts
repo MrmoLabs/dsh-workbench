@@ -69,6 +69,18 @@ describe('ThreadMapRepository', () => {
     expect(repo.getForSession(sid('child'))).toBe(snapshot)
   })
 
+  it('rebuilds the lightweight sidebar index from stored graphs', async () => {
+    const table = new MemoryTable()
+    const repo = new ThreadMapRepository(table)
+    await repo.enable(sid('root'))
+    await repo.attach(sid('root'), sid('child'), 'A question shown only in the graph', 12)
+
+    expect(new ThreadMapRepository(table).membershipIndex()).toEqual({ entries: [
+      { sessionId: sid('root'), rootSessionId: sid('root') },
+      { sessionId: sid('child'), rootSessionId: sid('root') },
+    ] })
+  })
+
   it('refuses a child already claimed by any map', async () => {
     const repo = repository()
     await repo.enable(sid('root'))

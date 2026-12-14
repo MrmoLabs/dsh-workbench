@@ -1,14 +1,28 @@
-import { cp, mkdir, readFile, readdir, rename, rm, stat, symlink } from 'node:fs/promises'
+import { cp, mkdir, readFile, readdir, realpath, rename, rm, stat, symlink } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { createServer } from 'node:net'
 import { materializeRecipe, isProcessRunning, runCommand, spawnDetached, stopProcessTree } from '../core/command.mjs'
 import { SharedCacheManager } from '../core/shared-cache.mjs'
+import { environmentPorts, supportsDesktopPlugins, validateTarget } from '../core/environment-target.mjs'
 import { assertInside, exists, makeId, nowIso, sha256File, writeJsonAtomic } from '../core/util.mjs'
+import { configureDesktopHostPort, deployDesktopProfile, desktopPluginDeploymentPending } from './desktop-profile.mjs'
 
 export class EnvironmentManager {
   constructor(store, { cache = new SharedCacheManager(store) } = {}) {
     this.store = store
     this.cache = cache
+    this.operations = new Set()
+  }
+
+  async withEnvironmentOperation(id, action) {
+    const key = id.toLowerCase()
+    if (this.operations.has(key)) throw new Error('该实例已有操作正在运行，请等待完成')
+    this.operations.add(key)
+    try {
+      return await action()
+    } finally {
+      this.operations.delete(key)
+    }
   }
 
   paths(environment) {
@@ -17,6 +31,8 @@ export class EnvironmentManager {
       root,
       source: join(root, 'source'),
       home: join(root, 'dsh-home'),
+      profile: join(root, 'dsh-home', 'profiles', environment.profile),
+      electronUserData: join(root, 'electron-user-data'),
       store: this.cache.paths.pnpmStore,
       cache: join(root, 'cache'),
       temp: join(root, 'temp'),
@@ -41,15 +57,19 @@ export class EnvironmentManager {
 
   configurationDrift(environment) {
     if (!environment.build) return 'unbuilt'
-    const builtPatchIds = (environment.build.patches ?? []).map(item => item.id)
+    const builtPatches = environment.build.patches ?? []
     const builtPluginIds = (environment.build.plugins ?? []).map(item => item.id)
     const version = this.store.findVersion(environment.versionId)
-    const currentPatches = environment.patchIds.map(id => this.store.get().catalog.patches.find(item => item.id === id))
+    const currentPatches = environment.patchIds
+      .map(id => this.store.get().catalog.patches.find(item => item.id === id))
+      .sort((left, right) => (left?.order ?? 100) - (right?.order ?? 100))
     const currentPlugins = environment.pluginIds.map(id => this.store.get().catalog.plugins.find(item => item.id === id))
     const coreCurrent = environment.build.versionId === environment.versionId
+      && (environment.build.target ?? 'web') === (environment.target ?? 'web')
+      && (environment.target !== 'desktop' || Boolean(version.recipes?.desktopHostDynamicPort) === Boolean(environment.build.desktopHostDynamicPort))
       && environment.build.sourceRef === version.source.ref
-      && JSON.stringify(builtPatchIds) === JSON.stringify(environment.patchIds)
-      && currentPatches.every((item, index) => item && environment.build.patches[index]?.sha256 === item.sha256)
+      && builtPatches.length === currentPatches.length
+      && currentPatches.every((item, index) => item?.id === builtPatches[index].id && item.sha256 === builtPatches[index].sha256)
     if (!coreCurrent) return 'core'
     const pluginsCurrent = JSON.stringify(builtPluginIds) === JSON.stringify(environment.pluginIds)
       && currentPlugins.every((item, index) => item && environment.build.plugins[index]?.catalogSignature === pluginSignature(item))
@@ -59,9 +79,11 @@ export class EnvironmentManager {
   variables(environment, paths, pluginSpec = '', pluginName = '') {
     return {
       profile: environment.profile,
+      profileDir: paths.profile,
       port: environment.port,
       sourceDir: paths.source,
       dshHome: paths.home,
+      electronUserData: paths.electronUserData,
       storeDir: paths.store,
       pluginSpec,
       pluginName,
@@ -79,6 +101,52 @@ export class EnvironmentManager {
     }
   }
 
+  desktopEnvironment(environment, paths) {
+    const [main, renderer, host] = environmentPorts(environment)
+    const cleared = Object.keys(process.env).filter(key => /^(?:DSH_DESKTOP_|DSH_LAUNCH_|NODE_OPTIONS$|ELECTRON_RUN_AS_NODE$|ELECTRON_OVERRIDE_DIST_PATH$|electron_config_cache$)/i.test(key))
+    return {
+      ...Object.fromEntries(cleared.map(key => [key, undefined])),
+      ...this.runtimeEnvironment(paths),
+      electron_config_cache: join(this.cache.paths.root, 'electron'),
+      DSH_DESKTOP_MAIN_INSPECT_PORT: String(main),
+      DSH_DESKTOP_RENDERER_DEBUG_PORT: String(renderer),
+      DSH_DESKTOP_HOST_INSPECT_PORT: String(host),
+      DSH_DESKTOP_OPEN_DEVTOOLS: '0',
+      DSH_DESKTOP_UPDATE_JOURNAL_DIR: join(paths.home, 'desktop-update-journal'),
+    }
+  }
+
+  async linkDesktopUserData(paths) {
+    const link = join(paths.source, 'apps', 'desktop', '.desktop-build', 'development', 'electron-user-data')
+    await mkdir(paths.electronUserData, { recursive: true })
+    await mkdir(dirname(link), { recursive: true })
+    try {
+      await symlink(paths.electronUserData, link, process.platform === 'win32' ? 'junction' : 'dir')
+    } catch (error) {
+      if (error.code !== 'EEXIST' || await realpath(link) !== await realpath(paths.electronUserData)) throw error
+    }
+  }
+
+  async deployDesktopPlugins(version, environment, paths, pluginDetails, log) {
+    if (!supportsDesktopPlugins(version)) {
+      if (pluginDetails.size) throw new Error(`${version.name} 未配置 Desktop 插件部署适配器`)
+      return undefined
+    }
+    const run = recipe => runCommand(materializeRecipe(recipe, this.variables(environment, paths)), {
+      cwd: paths.source,
+      env: this.desktopEnvironment(environment, paths),
+      logFile: paths.buildLog,
+      onLine: log,
+    })
+    return deployDesktopProfile({
+      profileDir: paths.profile,
+      plugins: pluginDetails,
+      initialize: () => run(version.recipes.desktopPluginInit),
+      install: () => run(version.recipes.desktopPluginInstall),
+      log,
+    })
+  }
+
   async ensureRuntimeDirectories(paths) {
     await this.cache.ensure()
     await Promise.all([
@@ -94,6 +162,10 @@ export class EnvironmentManager {
     const environment = this.store.findEnvironment(environmentId)
     if (this.status(environment) === 'running') throw new Error('请先停止环境再重建')
     const version = this.store.findVersion(environment.versionId)
+    const target = environment.target ?? 'web'
+    validateTarget(target, environment.port, version)
+    const desktop = target === 'desktop'
+    if (desktop && !prepare) throw new Error('Desktop 需要完整构建')
     if (version.adapterStatus === 'inherited') {
       throw new Error(`${version.name} 的命令适配器尚未复核，请先在“版本与扩展”中完成复核`)
     }
@@ -118,6 +190,8 @@ export class EnvironmentManager {
     let pluginsBackedUp = false
     let sourceSwapped = false
     let pluginsSwapped = false
+    let desktopDeployment
+    const previousBuild = environment.build
     await mkdir(staging, { recursive: true })
     try {
       log(version.source.kind === 'local-git'
@@ -143,6 +217,7 @@ export class EnvironmentManager {
           onLine: log,
         })
       }
+      if (desktop && version.recipes.desktopHostDynamicPort) await configureDesktopHostPort(stagingSource)
       const pluginDetails = await this.preparePluginSnapshots(selection.plugins, stagingPlugins, paths.plugins, log)
       if (await exists(paths.source)) {
         await rename(paths.source, previousSource)
@@ -158,24 +233,25 @@ export class EnvironmentManager {
       await rename(stagingPlugins, paths.plugins)
       pluginsSwapped = true
       await this.ensureRuntimeDirectories(paths)
-      if (prepare && version.recipes?.prepare) {
+      const prepareRecipe = desktop ? version.recipes.desktopPrepare : version.recipes?.prepare
+      if (prepare && prepareRecipe) {
         await this.cache.prepareForSource(paths.source, log)
         log('安装并准备 DSH 源码依赖')
-        const prepareSteps = Array.isArray(version.recipes.prepare)
-          ? version.recipes.prepare
-          : [version.recipes.prepare]
+        const prepareSteps = Array.isArray(prepareRecipe) ? prepareRecipe : [prepareRecipe]
         for (const step of prepareSteps) {
           await runCommand(materializeRecipe(step, this.variables(environment, paths)), {
             cwd: paths.source,
-            env: this.runtimeEnvironment(paths),
+            env: desktop ? this.desktopEnvironment(environment, paths) : this.runtimeEnvironment(paths),
             logFile: paths.buildLog,
             onLine: log,
           })
         }
       }
+      if (desktop) await this.linkDesktopUserData(paths)
       await this.linkPluginRuntimeDependencies(pluginDetails, paths, log)
+      if (desktop) desktopDeployment = await this.deployDesktopPlugins(version, environment, paths, pluginDetails, log)
       const selectedPluginIds = new Set(selection.plugins.map(item => item.id))
-      const removedPlugins = (environment.build?.plugins ?? []).filter(item => !selectedPluginIds.has(item.id))
+      const removedPlugins = desktop ? [] : (environment.build?.plugins ?? []).filter(item => !selectedPluginIds.has(item.id))
       for (const plugin of removedPlugins) {
         if (!version.recipes?.pluginRemove) {
           throw new Error(`${version.name} 没有配置插件卸载命令`)
@@ -192,7 +268,7 @@ export class EnvironmentManager {
           onLine: log,
         })
       }
-      for (const plugin of selection.plugins) {
+      for (const plugin of desktop ? [] : selection.plugins) {
         if (!version.recipes?.pluginAdd) {
           throw new Error(`${version.name} 没有配置插件安装命令`)
         }
@@ -209,6 +285,8 @@ export class EnvironmentManager {
         schemaVersion: 2,
         environmentId: environment.id,
         versionId: environment.versionId,
+        target,
+        ...(desktop && version.recipes.desktopHostDynamicPort ? { desktopHostDynamicPort: true } : {}),
         sourceRef: version.source.ref,
         patches: orderedPatches.map(item => ({ id: item.id, sha256: item.sha256 })),
         plugins: selection.plugins.map(item => ({
@@ -226,6 +304,7 @@ export class EnvironmentManager {
           temp: paths.temp,
           plugins: paths.plugins,
           port: environment.port,
+          ...(desktop ? { electronUserData: paths.electronUserData } : {}),
         },
         sharedCache: this.cache.describe(),
         builtAt: nowIso(),
@@ -235,6 +314,7 @@ export class EnvironmentManager {
       delete environment.relocation
       environment.updatedAt = nowIso()
       await this.store.record('environment.built', `${environment.name} 构建完成`, environment.id)
+      await desktopDeployment?.commit()
       await rm(previousSource, { recursive: true, force: true }).catch(error => {
         log(`旧源码副本稍后可清理：${error.message}`)
       })
@@ -243,6 +323,8 @@ export class EnvironmentManager {
       })
       log('环境构建完成')
     } catch (error) {
+      await desktopDeployment?.rollback()
+      if (desktop && environment.build !== previousBuild) await this.restoreBuild(environment, paths, previousBuild)
       if (pluginsSwapped) {
         await rm(paths.plugins, { recursive: true, force: true })
       }
@@ -264,10 +346,11 @@ export class EnvironmentManager {
       .filter(item => item.source?.kind === 'local' || String(item.spec).startsWith('link:'))
       .map(item => item.id))
     const refreshesLocalSnapshots = environment.pluginIds.some(id => localPluginIds.has(id))
+    const desktop = environment.target === 'desktop'
     if (status === 'running') throw new Error('请先停止实例再同步插件')
     if (status === 'unbuilt') throw new Error('环境尚未构建，请先完成首次构建')
     if (status === 'outdated') throw new Error('DSH 版本或补丁已变化，需要重新构建')
-    if (status === 'stopped' && !refreshesLocalSnapshots) {
+    if (status === 'stopped' && !refreshesLocalSnapshots && !desktop) {
       log('插件配置已经是最新状态，无需重复安装')
       return
     }
@@ -285,6 +368,8 @@ export class EnvironmentManager {
     const previousPlugins = assertInside(paths.root, join(paths.root, `.previous-plugins-${Date.now()}`), '旧插件目录')
     let pluginsBackedUp = false
     let pluginsSwapped = false
+    let desktopDeployment
+    const previousBuild = environment.build
     await mkdir(staging, { recursive: true })
     try {
       const pluginDetails = await this.preparePluginSnapshots(selection.plugins, stagingPlugins, paths.plugins, log)
@@ -296,6 +381,7 @@ export class EnvironmentManager {
       pluginsSwapped = true
       await this.ensureRuntimeDirectories(paths)
       await this.linkPluginRuntimeDependencies(pluginDetails, paths, log)
+      if (desktop) desktopDeployment = await this.deployDesktopPlugins(version, environment, commandPaths, pluginDetails, log)
 
       const configured = new Map(selection.plugins.map(item => [item.id, item]))
       const installed = new Map((environment.build.plugins ?? []).map(item => [item.id, item]))
@@ -308,7 +394,7 @@ export class EnvironmentManager {
       })
       const replacedIds = new Set(changed.filter(item => installed.has(item.id)).map(item => item.id))
 
-      for (const plugin of [...removed, ...[...installed.values()].filter(item => replacedIds.has(item.id))]) {
+      for (const plugin of desktop ? [] : [...removed, ...[...installed.values()].filter(item => replacedIds.has(item.id))]) {
         if (!version.recipes?.pluginRemove) throw new Error(`${version.name} 没有配置插件卸载命令`)
         const packageName = plugin.packageName
           || this.store.get().catalog.plugins.find(item => item.id === plugin.id)?.packageName
@@ -322,7 +408,7 @@ export class EnvironmentManager {
           onLine: log,
         })
       }
-      for (const plugin of changed) {
+      for (const plugin of desktop ? [] : changed) {
         if (!version.recipes?.pluginAdd) throw new Error(`${version.name} 没有配置插件安装命令`)
         log(`向实例 Profile 安装插件 ${plugin.name}`)
         await runCommand(materializeRecipe(version.recipes.pluginAdd, this.variables(environment, commandPaths, pluginDetails.get(plugin.id).installSpec)), {
@@ -351,15 +437,25 @@ export class EnvironmentManager {
       environment.build = manifest
       environment.updatedAt = syncedAt
       await this.store.record('environment.plugins-synced', `${environment.name} 插件已同步`, environment.id)
+      await desktopDeployment?.commit()
       await rm(previousPlugins, { recursive: true, force: true }).catch(error => log(`旧插件快照稍后可清理：${error.message}`))
       log('插件同步完成；未重新下载或构建 DSH 源码')
     } catch (error) {
+      await desktopDeployment?.rollback()
+      if (desktop && environment.build !== previousBuild) await this.restoreBuild(environment, paths, previousBuild)
       if (pluginsSwapped) await rm(paths.plugins, { recursive: true, force: true })
       if (pluginsBackedUp && await exists(previousPlugins)) await rename(previousPlugins, paths.plugins)
       throw error
     } finally {
       await rm(staging, { recursive: true, force: true })
     }
+  }
+
+  async restoreBuild(environment, paths, previousBuild) {
+    environment.build = previousBuild
+    if (previousBuild) await writeJsonAtomic(paths.buildManifest, previousBuild)
+    else await rm(paths.buildManifest, { force: true })
+    await this.store.save()
   }
 
   async resolveProfileStore(paths, environment, log = () => {}) {
@@ -494,11 +590,12 @@ export class EnvironmentManager {
     if (source.kind === 'local-git' && !(await exists(join(source.location, '.git')))) {
       throw new Error(`本地 Git 源不存在：${source.location}`)
     }
-    const cloneArgs = ['clone', '--no-checkout']
+    const gitOptions = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : []
+    const cloneArgs = [...gitOptions, 'clone', '--no-checkout']
     if (source.kind === 'local-git') cloneArgs.push('--no-local', '--quiet')
     cloneArgs.push(source.location, destination)
     await runCommand({ file: 'git', args: cloneArgs }, { logFile, onLine: log })
-    await runCommand({ file: 'git', args: ['checkout', '--detach', source.ref] }, {
+    await runCommand({ file: 'git', args: [...gitOptions, 'checkout', '--detach', source.ref] }, {
       cwd: destination,
       logFile,
       onLine: log,
@@ -508,8 +605,10 @@ export class EnvironmentManager {
   async start(environmentId) {
     const environment = this.store.findEnvironment(environmentId)
     if (this.status(environment) === 'running') return environment.process
-    if (this.status(environment) === 'outdated') throw new Error('DSH 版本或补丁已变化，请先重新构建')
-    if (this.status(environment) === 'plugins-outdated') throw new Error('插件配置已变化，请先同步插件')
+    const drift = this.configurationDrift(environment)
+    if (drift === 'unbuilt') throw new Error('环境尚未构建')
+    if (drift === 'core') throw new Error('DSH 版本或补丁已变化，请先重新构建')
+    if (drift === 'plugins') throw new Error('插件配置已变化，请先同步插件')
     const paths = this.paths(environment)
     if (!(await exists(paths.buildManifest)) || !(await exists(paths.source))) {
       throw new Error('环境尚未构建')
@@ -518,17 +617,30 @@ export class EnvironmentManager {
     if (version.adapterStatus === 'inherited') {
       throw new Error(`${version.name} 的命令适配器尚未复核，请先在“版本与扩展”中完成复核`)
     }
-    await assertPortAvailable(environment.port)
+    const target = environment.target ?? 'web'
+    validateTarget(target, environment.port, version)
+    const desktop = target === 'desktop'
+    if (desktop && await desktopPluginDeploymentPending(paths.profile)) {
+      throw new Error('Desktop 插件部署上次未完成，请重新同步插件')
+    }
+    await Promise.all(environmentPorts(environment).map(port => assertPortAvailable(port)))
     await this.ensureRuntimeDirectories(paths)
+    if (desktop) await this.linkDesktopUserData(paths)
     const logOffset = await fileSize(paths.runLog)
-    const command = materializeRecipe(version.recipes.start, this.variables(environment, paths))
+    const command = materializeRecipe(desktop ? version.recipes.desktopStart : version.recipes.start, this.variables(environment, paths))
     const pid = await spawnDetached(command, {
       cwd: paths.source,
-      env: this.runtimeEnvironment(paths),
+      env: desktop ? this.desktopEnvironment(environment, paths) : this.runtimeEnvironment(paths),
       logFile: paths.runLog,
     })
     environment.process = { pid, startedAt: nowIso(), command, logOffset }
-    await this.store.record('environment.started', `${environment.name} 已启动`, environment.id)
+    try {
+      await this.store.record('environment.started', `${environment.name} 已启动`, environment.id)
+    } catch (error) {
+      await stopProcessTree(pid)
+      environment.process = undefined
+      throw error
+    }
     return environment.process
   }
 
@@ -541,6 +653,7 @@ export class EnvironmentManager {
 
   async authenticatedUrl(environmentId, { attempts = 100, intervalMs = 100 } = {}) {
     const environment = this.store.findEnvironment(environmentId)
+    if (environment.target === 'desktop') throw new Error('Desktop 实例通过本地窗口打开')
     if (this.status(environment) !== 'running') throw new Error('实例尚未运行')
     const paths = this.paths(environment)
     for (let attempt = 0; attempt < attempts; attempt += 1) {

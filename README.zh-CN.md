@@ -10,7 +10,7 @@ ThreadMap 依赖 DSH 提供的会话投影、分支操作和右侧面板扩展�
 
 ## 主要能力
 
-- 同时管理多个 DSH 版本，每个实例隔离源码、`DSH_HOME`、Profile、插件、端口、日志和进程。
+- 同时启动同版本或不同版本的 DSH Web 与 DSH Desktop，每个实例隔离源码、`DSH_HOME`、Profile、插件、端口、日志和进程。
 - 内置 ThreadMap 专属 DSH 版本、精确 Commit、补丁文件和固定 SHA-256。
 - 新 DSH 版本可以一次继承上一版本的插件兼容清单，并先标记为“待验证”；补丁仍必须按精确版本维护。
 - 插件支持 npm、Git 仓库和本地源码目录，可上传截图、设置封面并浏览图片画廊。
@@ -50,8 +50,8 @@ Windows 也可以直接运行 `start-manager.cmd`。管理器默认打开 `http:
 
 1. 打开“源码与扩展目录”，检查并下载所需的官方 DSH Tag。
 2. 对新版本使用“继承 / 确认插件”，批量建立待验证兼容关系。
-3. 新建实例，选择 DSH 版本、对应补丁、ThreadMap 和端口。
-4. 构建并启动实例，然后从实例卡片打开 DSH Web。
+3. 新建实例，选择运行类型、DSH 版本、对应补丁和端口。Web 和已适配的 Desktop 实例可以预选 ThreadMap 等插件。
+4. 构建并启动实例。从实例卡片打开 Web，或直接启动本机 Desktop 窗口。Desktop 的构建与并行验证流程见 [环境管理器说明](packages/dsh-environment-manager/README.zh.md#并行验证-desktop)。
 5. 实际验证插件后，将兼容状态从“待验证”确认成“已验证”。
 
 ## 设置与路径

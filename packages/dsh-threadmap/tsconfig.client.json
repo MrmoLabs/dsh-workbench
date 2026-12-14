@@ -14,6 +14,9 @@
     "src/client/definition.ts",
     "src/client/locales.ts",
     "src/client/model.ts",
+    "src/client/quote-branch.ts",
+    "src/client/reply-preview-cache.ts",
+    "src/client/viewport.ts",
     "src/client/styles.ts",
     "src/client/ThreadMapPane.tsx",
     "src/client/ThreadMapTitle.tsx"

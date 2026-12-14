@@ -186,28 +186,37 @@ async function handleApi(request, response, url, context) {
     const input = await readBody(request)
     const editingId = input.editingId ? String(input.editingId) : ''
     if (editingId && editingId !== input.id) throw new Error('编辑实例时不能更改环境标识')
-    send(response, 200, await store.upsertEnvironment(input, { mode: editingId ? 'update' : 'create' }))
+    const environment = await manager.withEnvironmentOperation(String(input.id ?? ''), () => {
+      if (editingId) {
+        const current = store.findEnvironment(editingId)
+        if (manager.status(current) === 'running' && (current.port !== Number(input.port)
+          || (current.target !== 'desktop' && current.profile !== (input.profile || 'web')))) {
+          throw new Error('请先停止实例再修改端口或 Profile')
+        }
+      }
+      return store.upsertEnvironment(input, { mode: editingId ? 'update' : 'create' })
+    })
+    send(response, 200, environment)
     return
   }
   if (method === 'DELETE' && parts[1] === 'environments' && parts[2] && parts.length === 3) {
-    send(response, 200, await manager.remove(parts[2], url.searchParams.get('mode') ?? 'archive'))
+    send(response, 200, await manager.withEnvironmentOperation(parts[2], () => manager.remove(parts[2], url.searchParams.get('mode') ?? 'archive')))
     return
   }
   if (method === 'DELETE' && parts[1] === 'environments' && parts[2] && ['patches', 'plugins'].includes(parts[3]) && parts[4]) {
-    const environment = store.findEnvironment(parts[2])
-    if (manager.status(environment) === 'running') throw new Error('请先停止实例再卸载补丁或插件')
-    if (jobs.list().some(job => job.subject === environment.id && job.status === 'running')) {
-      throw new Error('该实例已有任务正在运行，请等待任务完成')
-    }
     const kind = parts[3]
     const extensionId = decodeURIComponent(parts[4])
-    await store.removeEnvironmentExtension(environment.id, kind, extensionId)
+    const environment = await manager.withEnvironmentOperation(parts[2], () => {
+      const current = store.findEnvironment(parts[2])
+      if (manager.status(current) === 'running') throw new Error('请先停止实例再卸载补丁或插件')
+      return store.removeEnvironmentExtension(current.id, kind, extensionId)
+    })
     if (!environment.build) {
       send(response, 200, { environment, job: null })
       return
     }
     const label = kind === 'patches' ? '补丁' : '插件'
-    const job = jobs.create(kind === 'plugins' ? 'plugin-sync' : 'build', environment.id, async log => {
+    const job = jobs.create(kind === 'plugins' ? 'plugin-sync' : 'build', environment.id, log => manager.withEnvironmentOperation(environment.id, async () => {
       if (kind === 'plugins') {
         log(`卸载${label} ${extensionId}：只更新实例 Profile`)
         await manager.syncPlugins(environment.id, log)
@@ -215,30 +224,40 @@ async function handleApi(request, response, url, context) {
         log(`卸载${label} ${extensionId}：补丁改变了 DSH 源码，需要从干净基线重建`)
         await manager.build(environment.id, { prepare: true }, log)
       }
-    })
+    }))
     send(response, 202, { environment, job })
     return
   }
   if (method === 'POST' && parts[1] === 'environments' && parts[2] && parts[3] === 'build') {
     const environment = store.findEnvironment(parts[2])
     const options = await readBody(request)
-    const job = jobs.create('build', environment.id, log => manager.build(environment.id, options, log))
+    const job = jobs.create('build', environment.id, log => manager.withEnvironmentOperation(environment.id, () => manager.build(environment.id, options, log)))
     send(response, 202, job)
     return
   }
   if (method === 'POST' && parts[1] === 'environments' && parts[2] && parts[3] === 'plugins' && parts[4] === 'sync') {
     const environment = store.findEnvironment(parts[2])
-    const job = jobs.create('plugin-sync', environment.id, log => manager.syncPlugins(environment.id, log))
+    const job = jobs.create('plugin-sync', environment.id, log => manager.withEnvironmentOperation(environment.id, () => manager.syncPlugins(environment.id, log)))
     send(response, 202, job)
     return
   }
   if (method === 'POST' && parts[1] === 'environments' && parts[2] && parts[3] === 'start') {
-    send(response, 200, await manager.start(parts[2]))
+    send(response, 200, await manager.withEnvironmentOperation(parts[2], () => manager.start(parts[2])))
     return
   }
   if (method === 'POST' && parts[1] === 'environments' && parts[2] && parts[3] === 'stop') {
-    await manager.stop(parts[2])
+    await manager.withEnvironmentOperation(parts[2], () => manager.stop(parts[2]))
     send(response, 200, { ok: true })
+    return
+  }
+  if (method === 'POST' && parts[1] === 'environments' && parts[2] && parts[3] === 'restart') {
+    const process = await manager.withEnvironmentOperation(parts[2], async () => {
+      const environment = store.findEnvironment(parts[2])
+      if (manager.configurationDrift(environment) !== 'current') throw new Error('请先完成构建或同步插件')
+      await manager.stop(parts[2])
+      return manager.start(parts[2])
+    })
+    send(response, 200, process)
     return
   }
   if (method === 'GET' && parts[1] === 'environments' && parts[2] && parts[3] === 'open') {

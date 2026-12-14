@@ -32,6 +32,8 @@ Supported environment variables: `DSH_ENV_MANAGER_HOME`, `DSH_ENV_MANAGER_HOST`,
 
 Patches are never inferred as compatible with a new DSH release. Plugins may be inherited as pending so they can be tested without editing every plugin record individually.
 
+Select **DSH Desktop** when creating an instance to build the native development app from the chosen source and patches. The built-in adapter requires Corepack on `PATH` and downloads the pinned Electron binary on the first build. Desktop reserves three consecutive debug ports and keeps its own `DSH_HOME`, `desktop` profile, and persistent Electron user data. On `0.1.6-alpha.2` and `0.1.7-alpha.2`, the operating system selects the internal HTTP Host port, and the manager can deploy selected npm, Git, and local plugins. Stop the instance before synchronizing plugins, which preserves packages and activation choices managed through Desktop. Earlier versions manage plugins in the native app. Duplicate an instance to compare a different version or patch with fresh session data.
+
 ## Settings and portability
 
 The settings page controls instance defaults, plugin inheritance policy, appearance, official source metadata, and configurable paths. Each path can be workspace-relative, manager-data-relative, or absolute, and the resolved location is shown before saving.

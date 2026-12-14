@@ -13,58 +13,58 @@ importers:
   packages/dsh-threadmap:
     dependencies:
       '@deepseek-ai/cordis':
-        specifier: ^4.0.2
+        specifier: ^4.0.2 || 4.2.0-alpha.3 || 4.1.0
         version: 4.0.2(@deepseek-ai/cordis-plugin-include@1.0.7)(@deepseek-ai/cordis-plugin-loader@1.0.3)
       '@deepseek-ai/dsh-api-gateway':
-        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2
+        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1 || 0.3.0-rc.2
         version: 0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2)
       '@deepseek-ai/dsh-api-session-controller':
-        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2
+        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1 || 0.3.0-rc.2
         version: 0.1.6-alpha.1(68625dd83c3429ce82df23b8e1b53bc9)
       '@deepseek-ai/dsh-client-locale':
-        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2
+        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1 || 0.3.0-rc.2
         version: 0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2)
       '@deepseek-ai/dsh-client-ui-chat':
-        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2
+        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1 || 0.3.0-rc.2
         version: 0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2)
       '@deepseek-ai/dsh-client-ui-conversation':
-        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2
+        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1 || 0.3.0-rc.2
         version: 0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2)
       '@deepseek-ai/dsh-client-ui-renderer':
-        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2
+        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1 || 0.3.0-rc.2
         version: 0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2)
       '@deepseek-ai/dsh-client-ui-sidebar-right':
-        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2
+        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1 || 0.3.0-rc.2
         version: 0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2)
       '@deepseek-ai/dsh-client-ui-slots':
-        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2
+        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1 || 0.3.0-rc.2
         version: 0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2)
       '@deepseek-ai/dsh-client-ui-workspace':
-        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2
+        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1 || 0.3.0-rc.2
         version: 0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2)
       '@deepseek-ai/dsh-session':
-        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2
+        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1 || 0.3.0-rc.2
         version: 0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2)(@deepseek-ai/dsh-scope@0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2)(@deepseek-ai/dsh-invariants@0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2)))
       '@deepseek-ai/dsh-session-query':
-        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2
+        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1 || 0.3.0-rc.2
         version: 0.1.6-alpha.1(59a453d48eea5f0137939d919f6970d5)
       '@deepseek-ai/dsh-storage-domain':
-        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2
+        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1 || 0.3.0-rc.2
         version: 0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2)(@deepseek-ai/dsh-invariants@0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2))(@deepseek-ai/dsh-storage@0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2))
       '@deepseek-ai/dsh-typert-protocol':
-        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2
+        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1 || 0.3.0-rc.2
         version: 0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2)
       '@deepseek-ai/dsh-util-crypto':
-        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2
+        specifier: 0.1.5-rc.1 || 0.1.6-alpha.1 || 0.1.6-alpha.2 || 0.1.7-alpha.2 || 0.2.2-rc.5 || 0.2.3-alpha.4 || 0.3.0-rc.1 || 0.3.0-rc.2
         version: 0.1.6-alpha.1(@deepseek-ai/cordis@4.0.2)
       '@deepseek-ai/schemastery':
-        specifier: '>=3.18.2 <5'
+        specifier: '>=3.18.2 <5 || 3.20.0-alpha.3 || 3.19.0'
         version: 3.18.2
       react:
-        specifier: ^18.3.1
+        specifier: ^18.3.1 || ^19.0.0
         version: 18.3.1
       zod:
-        specifier: 4.4.3
+        specifier: ^4.4.3
         version: 4.4.3
     devDependencies:
       '@deepseek-ai/dsh-typert-generator':

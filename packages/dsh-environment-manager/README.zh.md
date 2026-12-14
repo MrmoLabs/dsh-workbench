@@ -5,6 +5,7 @@
 ## 它解决什么问题
 
 - 同一台机器同时保留多个 DSH Tag，不覆盖全局 `dsh`。
+- 每个实例可选择 DSH Web 或从源码构建的 DSH Desktop，同版本和不同版本都可以并行启动。
 - 每个环境独立保存源码副本、`DSH_HOME`、Profile、端口、日志与进程信息。
 - 不同环境可以同时运行；启动前会检查端口是否被其他环境或外部程序占用。
 - Corepack、npm 下载缓存和 pnpm 内容寻址仓库由管理器共享，相同工具与包只下载一次；`PNPM_HOME`、`TEMP`、`TMP` 和实际 `node_modules` 仍按环境隔离。
@@ -77,6 +78,16 @@ node packages/dsh-environment-manager/src/cli.mjs --port 3092 --data-root D:\DSH
 8. 点击“构建”。官方 Tag 会从管理器已经下载的本地源码基线创建独立副本，不会再次访问 GitHub；随后逐个执行 `git apply --check`、应用补丁、准备依赖并安装插件。
 9. 构建成功后点击“启动”，再用“打开”进入对应 DSH Web。
 
+### 并行验证 Desktop
+
+1. 在终端确认 `corepack --version` 可用。首次构建可能需要下载该 Tag 锁定的 Electron 和其他构建依赖。
+2. 新建实例，选择 **DSH Desktop**、目标版本和补丁。每个 Desktop 实例使用从起始端口开始的连续三个端口，依次用于 Electron 主进程、渲染器和 DSH Host。
+3. 使用 `0.1.6-alpha.2` 或 `0.1.7-alpha.2` 时可在实例配置里选择 npm、Git 或本地源码插件，构建时部署到实例自己的 `desktop` Profile。较早版本由 Desktop 窗口管理插件。构建完成后点击“启动 Desktop”。
+4. 点击“复制实例”创建同版本的对照组，或选择“复制为新版本实例”。复制会沿用配置选项，新的实例使用全新的 Session 和 Electron 用户数据。
+5. 从工作台分别停止或重启各个实例。修改补丁后需要重建。插件选项变化或本地插件有新产物时，停止实例后点击“同步插件”即可部署，无需重建 DSH。工作台只更新自己的受管插件，保留从 Desktop 安装的其他插件及其启用状态。调试用的 Desktop 来自所选源码，发布安装包应在对应的打包测试流程中验证。
+
+`0.1.6-alpha.2` 和 `0.1.7-alpha.2` 的 Desktop HTTP Host 由系统分配空闲端口，三个调试端口仍按实例配置。此前构建的这两个 Desktop 版本需要重建一次才能使用此端口适配。
+
 下载任务会在“任务与记录”中显示 Git 当前阶段和百分比。点击“暂停”会停止当前 Git 进程但保留部分对象；点击“继续”会复用这些数据；点击“取消”会终止下载并删除对应的 `.partial` 临时源码目录。网络失败时会显示 Git 的具体错误，并提供“重试”和“清理临时数据”。
 
 实例中的补丁或插件旁有“卸载”按钮。确认后，已构建实例会自动进入卸载任务并从干净基线重建；未构建实例只更新自己的选择清单。运行中的实例必须先停止，避免正在使用的源码或 Profile 被替换。
@@ -118,7 +129,7 @@ patches/
 
 管理器把多种插件来源统一为“登记一次、实例按需勾选”：
 
-这里的“来源”与“安装入口”是两件事。npm、Git 和本地目录决定管理器从哪里取得插件包；实例构建时三者最终都交给目标 DSH 版本适配器的 `pluginAdd` 命令，通常就是 `dsh plugin add`。管理器不会绕过 DSH Profile 直接在源码工作区执行一套额外的 `npm install`。
+npm、Git 和本地目录决定管理器从哪里取得插件包。Web 使用目标 DSH 的 `pluginAdd` 命令。已适配的 Desktop 用该版本的初始化器创建 `desktop` Profile，再通过 pnpm 部署并启用受管 bundle。Git 和本地插件使用实例专属快照。
 
 - **npm 包**：填写 `包名@版本`。构建实例时，管理器调用该 DSH 版本适配器中的 `pluginAdd`，由 `dsh plugin --profile <profile> add ...` 安装到实例自己的 Profile。不要把插件直接装进 DSH 源码工作区。
 - **Git 仓库**：填写仓库地址和 Tag/Commit。管理器只拉取一份到 `plugin-sources/<插件标识>/`，并记录实际解析到的 Commit；每个实例构建时再复制独立快照并自动安装，实例之间不会共享可变插件目录。
@@ -146,6 +157,7 @@ Git 或本地源码插件必须是一个可安装的 DSH 插件包：至少包�
 ```text
 source/       独立的 DSH Git 工作副本和补丁结果
 dsh-home/     独立的 Session、凭据、设置和 Profile
+electron-user-data/  Desktop 的独立 Electron 数据，重建后保留
 pnpm-home/    独立的 pnpm 工具目录
 cache/        独立的构建与运行缓存
 temp/         独立的运行临时目录
@@ -155,7 +167,7 @@ build.json    已构建版本、补丁摘要和插件清单
 
 官方 Tag 的干净源码保存在管理数据目录的 `sources/<版本标识>/`。环境构建仍会从这里创建自己的源码副本，因此同一版本的不同补丁组合不会互相影响。
 
-可重复下载的内容位于管理器级共享层：`shared-cache/corepack/` 保存包管理器版本，`shared-cache/npm/` 保存 npm 下载；pnpm Store 默认复用工作区 `.pnpm-store`。共享 Store 只保存按内容寻址且可校验的包数据，不包含任何实例的 Session、凭据、Profile 或设置。首次遇到新的包管理器版本时，管理器还会优先从系统 Corepack 缓存或已有实例缓存导入，确认不存在后才联网下载。
+可重复下载的内容位于管理器级共享层：`shared-cache/corepack/` 保存包管理器版本，`shared-cache/npm/` 保存 npm 下载，`shared-cache/electron/` 保存 Electron 下载包。pnpm Store 默认复用工作区 `.pnpm-store`。共享 Store 只保存按内容寻址且可校验的包数据。首次遇到新的包管理器版本时，管理器会优先从系统 Corepack 缓存或已有实例缓存导入。
 
 管理页面的“查看源码”提供只读目录和文本文件浏览；不会允许在共享基线上直接编辑文件。
 
@@ -169,10 +181,12 @@ build.json    已构建版本、补丁摘要和插件清单
 
 - `prepare`：克隆和打补丁后准备源码依赖；可配置为单条命令，或按顺序执行的命令数组。
 - `start`：启动 DSH Web，必需。
+- `desktopPrepare` 和 `desktopStart`：可选的一对 Desktop 命令，分别准备源码依赖并构建桌面产物、启动已经构建的桌面开发运行时。适配器必须使用管理器提供的 `DSH_HOME` 和三个 `DSH_DESKTOP_*_PORT` 环境变量。内置适配器通过上游 `start:desktop` 入口启动，工作台将其 Electron 用户数据目录链接到实例持久目录。
+- `desktopPluginInit` 和 `desktopPluginInstall`：可选的 Desktop 部署命令。前者初始化 `{profileDir}`，后者根据其中的 `package.json` 安装依赖。`desktopHostDynamicPort` 在已知固定端口的源码版本中启用构建期端口适配。
 - `pluginAdd`：将一个插件 spec 安装到环境 Profile。
 - `pluginRemove`：按插件真实包名从该实例 Profile 卸载依赖，并让 DSH 重新整理 bundle 清单。
 
-命令采用 `{变量}` 模板，当前支持：`profile`、`port`、`sourceDir`、`dshHome`、`storeDir`、`pluginSpec`、`pluginName`。命令由可执行文件和参数数组组成，不经过 shell 拼接。
+命令采用 `{变量}` 模板，当前支持 `profile`、`profileDir`、`port`、`sourceDir`、`dshHome`、`electronUserData`、`storeDir`、`pluginSpec`、`pluginName`。命令由可执行文件和参数数组组成。
 
 ## 删除与恢复规则
 

@@ -4047,10 +4047,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 		//#endregion
 		//#region lib/typert.remote-client.js
-		let dsh_threadmap_threadMap_enable_parameter_0$schema$value;
-		const dsh_threadmap_threadMap_enable_parameter_0$schema = () => dsh_threadmap_threadMap_enable_parameter_0$schema$value ??= object({ "rootSessionId": intersection(string(), unknown()).readonly() });
-		let dsh_threadmap_threadMap_enable_result$schema$value;
-		const dsh_threadmap_threadMap_enable_result$schema = () => dsh_threadmap_threadMap_enable_result$schema$value ??= object({
+		const dsh_threadmap_threadMap_enable_parameter_0$schema = object({ "rootSessionId": intersection(string(), unknown()).readonly() });
+		const dsh_threadmap_threadMap_enable_result$schema = object({
 			"snapshot": object({
 				"map": object({
 					"id": intersection(string(), unknown()),
@@ -4070,14 +4068,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}).readonly(),
 			"created": boolean().readonly()
 		});
-		let dsh_threadmap_threadMap_fork_parameter_0$schema$value;
-		const dsh_threadmap_threadMap_fork_parameter_0$schema = () => dsh_threadmap_threadMap_fork_parameter_0$schema$value ??= object({
+		const dsh_threadmap_threadMap_fork_parameter_0$schema = object({
 			"parentSessionId": intersection(string(), unknown()).readonly(),
 			"question": string().readonly(),
 			"atSeq": number().readonly().optional()
 		});
-		let dsh_threadmap_threadMap_fork_result$schema$value;
-		const dsh_threadmap_threadMap_fork_result$schema = () => dsh_threadmap_threadMap_fork_result$schema$value ??= object({
+		const dsh_threadmap_threadMap_fork_result$schema = object({
 			"childSessionId": intersection(string(), unknown()).readonly(),
 			"snapshot": object({
 				"map": object({
@@ -4097,10 +4093,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				"revision": number().readonly()
 			}).readonly()
 		});
-		let dsh_threadmap_threadMap_get_parameter_0$schema$value;
-		const dsh_threadmap_threadMap_get_parameter_0$schema = () => dsh_threadmap_threadMap_get_parameter_0$schema$value ??= object({ "sessionId": intersection(string(), unknown()).readonly() });
-		let dsh_threadmap_threadMap_get_result$schema$value;
-		const dsh_threadmap_threadMap_get_result$schema = () => dsh_threadmap_threadMap_get_result$schema$value ??= union([_undefined(), object({
+		const dsh_threadmap_threadMap_get_parameter_0$schema = object({ "sessionId": intersection(string(), unknown()).readonly() });
+		const dsh_threadmap_threadMap_get_result$schema = union([_undefined(), object({
 			"map": object({
 				"id": intersection(string(), unknown()),
 				"rootSessionId": intersection(string(), unknown()),
@@ -4117,8 +4111,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			})).readonly(),
 			"revision": number().readonly()
 		})]);
-		let dsh_threadmap_threadMap_list_result$schema$value;
-		const dsh_threadmap_threadMap_list_result$schema = () => dsh_threadmap_threadMap_list_result$schema$value ??= object({ "maps": array(object({
+		const dsh_threadmap_threadMap_list_result$schema = object({ "maps": array(object({
 			"map": object({
 				"id": intersection(string(), unknown()),
 				"rootSessionId": intersection(string(), unknown()),
@@ -4135,6 +4128,30 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			})).readonly(),
 			"revision": number().readonly()
 		})).readonly() });
+		const dsh_threadmap_threadMap_membershipIndex_result$schema = object({ "entries": array(object({
+			"sessionId": intersection(string(), unknown()).readonly(),
+			"rootSessionId": intersection(string(), unknown()).readonly()
+		})).readonly() });
+		const dsh_threadmap_threadMap_readGraph_parameter_0$schema = object({ "sessionId": intersection(string(), unknown()).readonly() });
+		const dsh_threadmap_threadMap_readGraph_result$schema = object({ "snapshot": object({
+			"map": object({
+				"id": intersection(string(), unknown()),
+				"rootSessionId": intersection(string(), unknown()),
+				"createdAt": string(),
+				"deletedAt": union([_undefined(), string()]).optional()
+			}).readonly(),
+			"members": array(object({
+				"mapId": intersection(string(), unknown()),
+				"sessionId": intersection(string(), unknown()),
+				"question": string(),
+				"parentSessionId": union([_undefined(), intersection(string(), unknown())]).optional(),
+				"turnEndSeq": union([_undefined(), number()]).optional(),
+				"deletedAt": union([_undefined(), string()]).optional()
+			})).readonly(),
+			"revision": number().readonly()
+		}).optional() });
+		const dsh_threadmap_threadMap_readReplyPreview_parameter_0$schema = object({ "sessionId": intersection(string(), unknown()).readonly() });
+		const dsh_threadmap_threadMap_readReplyPreview_result$schema = object({ "excerpt": string().optional() });
 		const TYPERT_REMOTE = {
 			package: "dsh-threadmap",
 			descriptors: [
@@ -4151,19 +4168,19 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						codec: {
 							mode: "strict",
 							typeSymbol: "dsh-threadmap/types#ThreadMapEnableRequest",
-							schema: dsh_threadmap_threadMap_enable_parameter_0$schema(),
-							create: dsh_threadmap_threadMap_enable_parameter_0$schema
+							schema: dsh_threadmap_threadMap_enable_parameter_0$schema,
+							create: () => dsh_threadmap_threadMap_enable_parameter_0$schema
 						}
 					}],
 					result: {
 						mode: "strict",
 						typeSymbol: "dsh-threadmap/types#ThreadMapEnableValue",
-						schema: dsh_threadmap_threadMap_enable_result$schema(),
-						create: dsh_threadmap_threadMap_enable_result$schema
+						schema: dsh_threadmap_threadMap_enable_result$schema,
+						create: () => dsh_threadmap_threadMap_enable_result$schema
 					},
 					sourceLocation: {
 						"file": "packages/extensions/dsh-threadmap-build/src/index.ts",
-						"line": 77,
+						"line": 79,
 						"column": 3
 					}
 				},
@@ -4180,19 +4197,19 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						codec: {
 							mode: "strict",
 							typeSymbol: "dsh-threadmap/types#ThreadMapForkRequest",
-							schema: dsh_threadmap_threadMap_fork_parameter_0$schema(),
-							create: dsh_threadmap_threadMap_fork_parameter_0$schema
+							schema: dsh_threadmap_threadMap_fork_parameter_0$schema,
+							create: () => dsh_threadmap_threadMap_fork_parameter_0$schema
 						}
 					}],
 					result: {
 						mode: "strict",
 						typeSymbol: "dsh-threadmap/types#ThreadMapForkValue",
-						schema: dsh_threadmap_threadMap_fork_result$schema(),
-						create: dsh_threadmap_threadMap_fork_result$schema
+						schema: dsh_threadmap_threadMap_fork_result$schema,
+						create: () => dsh_threadmap_threadMap_fork_result$schema
 					},
 					sourceLocation: {
 						"file": "packages/extensions/dsh-threadmap-build/src/index.ts",
-						"line": 95,
+						"line": 127,
 						"column": 9
 					}
 				},
@@ -4209,19 +4226,20 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 						codec: {
 							mode: "strict",
 							typeSymbol: "dsh-threadmap/types#ThreadMapGetRequest",
-							schema: dsh_threadmap_threadMap_get_parameter_0$schema(),
-							create: dsh_threadmap_threadMap_get_parameter_0$schema
+							schema: dsh_threadmap_threadMap_get_parameter_0$schema,
+							create: () => dsh_threadmap_threadMap_get_parameter_0$schema
 						}
 					}],
+					cancellation: { parameter: "signal" },
 					result: {
 						mode: "strict",
 						typeSymbol: "dsh-threadmap#threadMap/get:result",
-						schema: dsh_threadmap_threadMap_get_result$schema(),
-						create: dsh_threadmap_threadMap_get_result$schema
+						schema: dsh_threadmap_threadMap_get_result$schema,
+						create: () => dsh_threadmap_threadMap_get_result$schema
 					},
 					sourceLocation: {
 						"file": "packages/extensions/dsh-threadmap-build/src/index.ts",
-						"line": 83,
+						"line": 85,
 						"column": 9
 					}
 				},
@@ -4235,13 +4253,94 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					result: {
 						mode: "strict",
 						typeSymbol: "dsh-threadmap/types#ThreadMapListValue",
-						schema: dsh_threadmap_threadMap_list_result$schema(),
-						create: dsh_threadmap_threadMap_list_result$schema
+						schema: dsh_threadmap_threadMap_list_result$schema,
+						create: () => dsh_threadmap_threadMap_list_result$schema
 					},
 					sourceLocation: {
 						"file": "packages/extensions/dsh-threadmap-build/src/index.ts",
-						"line": 89,
+						"line": 115,
 						"column": 9
+					}
+				},
+				{
+					id: "dsh-threadmap#threadMap/membershipIndex",
+					service: "threadMap",
+					namespace: "threadMap",
+					method: "membershipIndex",
+					invocation: { kind: "direct" },
+					parameters: [],
+					result: {
+						mode: "strict",
+						typeSymbol: "dsh-threadmap/types#ThreadMapIndexValue",
+						schema: dsh_threadmap_threadMap_membershipIndex_result$schema,
+						create: () => dsh_threadmap_threadMap_membershipIndex_result$schema
+					},
+					sourceLocation: {
+						"file": "packages/extensions/dsh-threadmap-build/src/index.ts",
+						"line": 121,
+						"column": 9
+					}
+				},
+				{
+					id: "dsh-threadmap#threadMap/readGraph",
+					service: "threadMap",
+					namespace: "threadMap",
+					method: "readGraph",
+					mode: "stream",
+					invocation: { kind: "direct" },
+					parameters: [{
+						name: "request",
+						wire: "request",
+						source: "json",
+						codec: {
+							mode: "strict",
+							typeSymbol: "dsh-threadmap/types#ThreadMapGetRequest",
+							schema: dsh_threadmap_threadMap_readGraph_parameter_0$schema,
+							create: () => dsh_threadmap_threadMap_readGraph_parameter_0$schema
+						}
+					}],
+					cancellation: { parameter: "signal" },
+					result: {
+						mode: "strict",
+						typeSymbol: "dsh-threadmap#threadMap/readGraph:result",
+						schema: dsh_threadmap_threadMap_readGraph_result$schema,
+						create: () => dsh_threadmap_threadMap_readGraph_result$schema
+					},
+					sourceLocation: {
+						"file": "packages/extensions/dsh-threadmap-build/src/index.ts",
+						"line": 92,
+						"column": 10
+					}
+				},
+				{
+					id: "dsh-threadmap#threadMap/readReplyPreview",
+					service: "threadMap",
+					namespace: "threadMap",
+					method: "readReplyPreview",
+					mode: "stream",
+					invocation: { kind: "direct" },
+					parameters: [{
+						name: "request",
+						wire: "request",
+						source: "json",
+						codec: {
+							mode: "strict",
+							typeSymbol: "dsh-threadmap/types#ThreadMapGetRequest",
+							schema: dsh_threadmap_threadMap_readReplyPreview_parameter_0$schema,
+							create: () => dsh_threadmap_threadMap_readReplyPreview_parameter_0$schema
+						}
+					}],
+					cancellation: { parameter: "signal" },
+					result: {
+						mode: "strict",
+						typeSymbol: "dsh-threadmap#threadMap/readReplyPreview:result",
+						schema: dsh_threadmap_threadMap_readReplyPreview_result$schema,
+						create: () => dsh_threadmap_threadMap_readReplyPreview_result$schema
+					},
+					sourceLocation: {
+						"file": "packages/extensions/dsh-threadmap-build/src/index.ts",
+						"line": 101,
+						"column": 10
 					}
 				}
 			]
@@ -4266,6 +4365,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				kind: THREAD_MAP_KIND,
 				title: () => t("type.label"),
 				guide: [{
+					id: THREAD_MAP_ID,
 					order: 20,
 					title: () => t("guide.title"),
 					description: () => t("guide.description")
@@ -4287,6 +4387,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"view.tree": "完整画布",
 			"view.compact": "缩略画布",
 			"canvas.hint": "拖动空白处可平移画布。",
+			"preview.loading": "正在读取回答…",
+			"preview.empty": "此分支暂无回答",
+			"preview.unavailable": "暂时无法读取回答",
 			"zoom.label": "画布缩放",
 			"zoom.out": "缩小画布",
 			"zoom.in": "放大画布",
@@ -4294,6 +4397,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"context.inheritance": "当前路径继承 {depth} 层历史；总 token 是路径累计，多步工具调用会重复携带当前上下文。",
 			"branch.collapse": "折叠“{question}”的子分支",
 			"branch.expand": "展开“{question}”的子分支",
+			"branch.quote": "引用并分支",
+			"branch.quote.plain": "引用文本",
+			"branch.quote.source": "从第 {turn} 轮回答创建分支",
+			"branch.quote.conflict": "草稿引用了多个分支起点，请只保留同一轮的分支引用。",
 			"empty.title": "尚未启用 ThreadMap",
 			"empty.description": "启用后，后续每次提问都会从当前节点创建一个新分支。",
 			enable: "为当前对话启用",
@@ -4317,6 +4424,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"view.tree": "Full canvas",
 			"view.compact": "Compact canvas",
 			"canvas.hint": "Drag empty space to pan the canvas.",
+			"preview.loading": "Loading reply…",
+			"preview.empty": "No reply in this branch yet",
+			"preview.unavailable": "Reply unavailable",
 			"zoom.label": "Canvas zoom",
 			"zoom.out": "Zoom out",
 			"zoom.in": "Zoom in",
@@ -4324,6 +4434,10 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"context.inheritance": "This path inherits {depth} history levels. Total tokens are cumulative, and multi-step tool runs resend the current context.",
 			"branch.collapse": "Collapse children of “{question}”",
 			"branch.expand": "Expand children of “{question}”",
+			"branch.quote": "Quote and branch",
+			"branch.quote.plain": "Quote text",
+			"branch.quote.source": "Branch from the answer in turn {turn}",
+			"branch.quote.conflict": "This draft has multiple branch points. Keep branch quotes from one turn.",
 			"empty.title": "ThreadMap is not enabled",
 			"empty.description": "Once enabled, each new question creates a child from the selected node.",
 			enable: "Enable for this conversation",
@@ -4439,23 +4553,40 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			};
 		}
 		var ThreadMapClientModel = class {
-			bySession = /* @__PURE__ */ new Map();
+			rootsBySession = /* @__PURE__ */ new Map();
+			populatedRoots = /* @__PURE__ */ new Set();
+			snapshotsByRoot = /* @__PURE__ */ new Map();
 			canvasByMap = /* @__PURE__ */ new Map();
 			listeners = /* @__PURE__ */ new Set();
 			replace(snapshots) {
-				this.bySession.clear();
+				this.rootsBySession.clear();
+				this.populatedRoots.clear();
+				this.snapshotsByRoot.clear();
 				for (const snapshot of snapshots) this.index(snapshot);
 				this.emit();
 			}
+			/** Merge the startup index without disturbing a graph opened while it was loading. */
+			mergeMembershipIndex({ entries }) {
+				let changed = false;
+				for (const { sessionId, rootSessionId } of entries) {
+					if (this.rootsBySession.has(sessionId)) continue;
+					this.indexMembership(sessionId, rootSessionId);
+					changed = true;
+				}
+				if (changed) this.emit();
+			}
 			update(snapshot) {
-				const previous = this.bySession.get(snapshot.map.rootSessionId);
-				if (previous?.map.id === snapshot.map.id && previous.revision === snapshot.revision) return;
-				for (const [sessionId, current] of this.bySession) if (current.map.id === snapshot.map.id) this.bySession.delete(sessionId);
+				const previous = this.snapshotsByRoot.get(snapshot.map.rootSessionId);
+				if (previous?.map.id === snapshot.map.id && previous.revision >= snapshot.revision) return;
 				this.index(snapshot);
 				this.emit();
 			}
+			rootFor(sessionId) {
+				return this.rootsBySession.get(sessionId);
+			}
 			get(sessionId) {
-				return this.bySession.get(sessionId);
+				const root = this.rootFor(sessionId);
+				return root === void 0 ? void 0 : this.snapshotsByRoot.get(root);
 			}
 			getCanvasState(mapId, defaultViewMode) {
 				const current = this.canvasByMap.get(mapId);
@@ -4474,14 +4605,22 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			setCanvasState(mapId, state) {
 				this.canvasByMap.set(mapId, state);
 			}
-			project(list) {
-				const hidden = /* @__PURE__ */ new Set();
-				for (const snapshot of new Set(this.bySession.values())) for (const member of snapshot.members) hidden.add(member.sessionId);
-				if (hidden.size === 0) return list;
-				const ids = list.ids.filter((id) => !hidden.has(id));
+			project(list, keepBlankRoots = false) {
+				if (this.populatedRoots.size === 0) return list;
+				const ids = list.ids.filter((id) => (this.rootFor(id) ?? id) === id);
 				let byId = Object.fromEntries(ids.map((id) => [id, list.byId[id]]));
+				if (keepBlankRoots) for (const rootId of this.populatedRoots) {
+					const root = byId[rootId];
+					if (root?.blank === true) byId = {
+						...byId,
+						[rootId]: {
+							...root,
+							blank: false
+						}
+					};
+				}
 				const selected = selectedSessionId(list);
-				const rootSessionId = (selected === void 0 ? void 0 : this.bySession.get(selected))?.map.rootSessionId;
+				const rootSessionId = selected === void 0 ? void 0 : this.rootFor(selected);
 				const projected = {
 					...list,
 					ids,
@@ -4516,8 +4655,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				};
 			}
 			index(snapshot) {
-				this.bySession.set(snapshot.map.rootSessionId, snapshot);
-				for (const member of snapshot.members) this.bySession.set(member.sessionId, snapshot);
+				const root = snapshot.map.rootSessionId;
+				this.snapshotsByRoot.set(root, snapshot);
+				this.indexMembership(root, root);
+				for (const member of snapshot.members) this.indexMembership(member.sessionId, root);
+			}
+			indexMembership(sessionId, root) {
+				this.rootsBySession.set(sessionId, root);
+				if (sessionId !== root) this.populatedRoots.add(root);
 			}
 			emit() {
 				for (const listener of this.listeners) listener();
@@ -4527,6 +4672,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		//#region lib/types/client/styles.js
 		const styles = {
 			root: {
+				position: "relative",
 				display: "flex",
 				flexDirection: "column",
 				height: "100%",
@@ -4710,6 +4856,22 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				fontSize: 11,
 				WebkitLineClamp: 2
 			},
+			replyPreview: {
+				position: "absolute",
+				zIndex: 4,
+				boxSizing: "border-box",
+				padding: "9px 11px",
+				borderRadius: 9,
+				border: "1px solid var(--dsw-alias-border-l3, color-mix(in srgb, currentColor 26%, transparent))",
+				color: "var(--dsw-alias-label-primary, CanvasText)",
+				background: "var(--dsw-alias-bg-base, Canvas)",
+				boxShadow: "0 4px 16px color-mix(in srgb, currentColor 12%, transparent)",
+				fontSize: 12,
+				lineHeight: 1.45,
+				whiteSpace: "pre-wrap",
+				overflowWrap: "anywhere",
+				pointerEvents: "none"
+			},
 			pathNode: { borderColor: "color-mix(in srgb, var(--dsw-alias-brand-primary, currentColor) 58%, var(--dsw-alias-border-l3, transparent))" },
 			offPathNode: {
 				opacity: .48,
@@ -4793,6 +4955,118 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 		};
 		//#endregion
+		//#region lib/types/client/viewport.js
+		const nodeMargin = 18;
+		const edgeMargin = 2;
+		function indexThreadMapCanvas(layout) {
+			const nodesById = new Map(layout.nodes.map((node) => [node.sessionId, node]));
+			const order = new Map(layout.nodes.map((node, position) => [node.sessionId, position]));
+			const byY = /* @__PURE__ */ new Map();
+			for (const node of layout.nodes) {
+				let row = byY.get(node.y);
+				if (row === void 0) {
+					row = {
+						y: node.y,
+						height: node.height,
+						nodes: [],
+						edges: [],
+						edgeBottom: node.y
+					};
+					byY.set(node.y, row);
+				}
+				row.nodes.push(node);
+			}
+			const rows = [...byY.values()].sort((left, right) => left.y - right.y);
+			for (const row of rows) row.nodes.sort((left, right) => left.x - right.x);
+			for (const to of layout.nodes) {
+				const from = to.parentSessionId === void 0 ? void 0 : nodesById.get(to.parentSessionId);
+				if (from === void 0) continue;
+				const y1 = from.y + from.height;
+				const y2 = to.y;
+				const row = byY.get(from.y);
+				row.edges.push({
+					from,
+					to,
+					x1: from.x + from.width / 2,
+					y1,
+					x2: to.x + to.width / 2,
+					y2,
+					bend: Math.max(24, (y2 - y1) * .5)
+				});
+				row.edgeBottom = Math.max(row.edgeBottom, y2);
+			}
+			return {
+				nodesById,
+				order,
+				rows
+			};
+		}
+		function lowerBound(length, before) {
+			let left = 0;
+			let right = length;
+			while (left < right) {
+				const mid = Math.floor((left + right) / 2);
+				if (before(mid)) left = mid + 1;
+				else right = mid;
+			}
+			return left;
+		}
+		function edgeXAtY(edge, y) {
+			if (y <= edge.y1) return edge.x1;
+			if (y >= edge.y2) return edge.x2;
+			let min = 0;
+			let max = 1;
+			for (let i = 0; i < 18; i++) {
+				const t = (min + max) / 2;
+				const inverse = 1 - t;
+				if (edge.y1 + 3 * edge.bend * inverse * t * (inverse - t) + (edge.y2 - edge.y1) * t * t * (3 - 2 * t) < y) min = t;
+				else max = t;
+			}
+			const t = (min + max) / 2;
+			return edge.x1 + (edge.x2 - edge.x1) * t * t * (3 - 2 * t);
+		}
+		function edgeIntersects(edge, viewport) {
+			const left = viewport.left - edgeMargin;
+			const right = viewport.right + edgeMargin;
+			if (Math.max(edge.x1, edge.x2) < left || Math.min(edge.x1, edge.x2) > right) return false;
+			const top = viewport.top - edgeMargin;
+			const bottom = viewport.bottom + edgeMargin;
+			if (edge.y2 < top || edge.y1 > bottom) return false;
+			const xAtTop = edgeXAtY(edge, top);
+			const xAtBottom = edgeXAtY(edge, bottom);
+			return Math.max(xAtTop, xAtBottom) >= left && Math.min(xAtTop, xAtBottom) <= right;
+		}
+		function threadMapViewportContent(index, viewport) {
+			const nodes = [];
+			const edges = [];
+			if (viewport === void 0) return {
+				nodes,
+				edges
+			};
+			for (const row of index.rows) {
+				if (row.y - nodeMargin > viewport.bottom) break;
+				if (row.y + row.height + nodeMargin >= viewport.top) {
+					const start = lowerBound(row.nodes.length, (position) => {
+						const node = row.nodes[position];
+						return node.x + node.width + nodeMargin < viewport.left;
+					});
+					for (let i = start; i < row.nodes.length; i++) {
+						const node = row.nodes[i];
+						if (node.x - nodeMargin > viewport.right) break;
+						nodes.push(node);
+					}
+				}
+				if (row.edgeBottom + edgeMargin >= viewport.top) {
+					for (const edge of row.edges) if (edgeIntersects(edge, viewport)) edges.push(edge);
+				}
+			}
+			nodes.sort((left, right) => index.order.get(left.sessionId) - index.order.get(right.sessionId));
+			return {
+				nodes,
+				edges
+			};
+		}
+		//#endregion
 		//#region lib/types/client/ThreadMapPane.js
 		const VIEW_MODE_STORAGE_KEY = "dsh-threadmap.view-mode";
 		const MIN_ZOOM = .7;
@@ -4807,120 +5081,48 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				return "focus";
 			}
 		}
-		function ThreadMapPane({ sessionId, model, load, enable, open, t }) {
+		function ThreadMapPane(props) {
+			const { sessionId, useTabInfo } = props;
+			if (!useTabInfo().tab.visible) return null;
+			return (0, react_jsx_runtime.jsx)(ThreadMapPaneContent, {
+				...props,
+				sessionId
+			}, sessionId);
+		}
+		function ThreadMapPaneContent({ sessionId, model, load, replyPreviews, enable, open, ExportAction, t }) {
 			const initialSnapshot = model.get(sessionId);
 			const subscribe = (0, react.useCallback)((listener) => model.subscribe(listener), [model]);
 			const getSnapshot = (0, react.useCallback)(() => model.get(sessionId), [model, sessionId]);
 			const snapshot = (0, react.useSyncExternalStore)(subscribe, getSnapshot, getSnapshot);
 			const [phase, setPhase] = (0, react.useState)(initialSnapshot === void 0 ? "loading" : "ready");
-			const [canvasState, setCanvasState] = (0, react.useState)(() => initialSnapshot === void 0 ? {
-				viewMode: readViewMode(),
-				collapsed: /* @__PURE__ */ new Set(),
-				scrollLeft: 0,
-				scrollTop: 0,
-				zoom: 1,
-				viewportInitialized: false
-			} : model.getCanvasState(initialSnapshot.map.id, readViewMode()));
-			const canvasMapIdRef = (0, react.useRef)(initialSnapshot?.map.id);
-			const nodeRefs = (0, react.useRef)(/* @__PURE__ */ new Map());
-			const bodyRef = (0, react.useRef)(null);
-			const dragRef = (0, react.useRef)(null);
-			const reload = (0, react.useCallback)(async (force = false) => {
-				const cached = model.get(sessionId);
-				if (cached !== void 0 && !force) {
+			const [loadAttempt, setLoadAttempt] = (0, react.useState)(0);
+			(0, react.useEffect)(() => {
+				if (loadAttempt === 0 && model.get(sessionId) !== void 0) {
 					setPhase("ready");
 					return;
 				}
-				if (cached === void 0) setPhase("loading");
-				try {
-					await load(sessionId);
+				const controller = new AbortController();
+				const { signal } = controller;
+				setPhase("loading");
+				load(sessionId, signal).then(() => {
+					if (signal.aborted) return;
 					setPhase("ready");
-				} catch {
-					if (cached === void 0) setPhase("error");
-				}
+				}, () => {
+					if (!signal.aborted) setPhase(model.get(sessionId) === void 0 ? "error" : "ready");
+				});
+				return () => {
+					controller.abort();
+				};
 			}, [
 				load,
+				loadAttempt,
 				model,
 				sessionId
 			]);
-			(0, react.useEffect)(() => {
-				reload();
-			}, [reload]);
-			(0, react.useEffect)(() => {
-				if (snapshot === void 0 || canvasMapIdRef.current === snapshot.map.id) return;
-				canvasMapIdRef.current = snapshot.map.id;
-				setCanvasState(model.getCanvasState(snapshot.map.id, readViewMode()));
-			}, [model, snapshot]);
-			const persistCanvasState = (0, react.useCallback)((next) => {
-				setCanvasState(next);
-				if (snapshot !== void 0) model.setCanvasState(snapshot.map.id, next);
-			}, [model, snapshot]);
-			const persistViewport = (0, react.useCallback)(() => {
-				const scroller = bodyRef.current;
-				if (snapshot === void 0 || scroller === null) return;
-				const current = model.getCanvasState(snapshot.map.id, canvasState.viewMode);
-				model.setCanvasState(snapshot.map.id, {
-					...current,
-					scrollLeft: scroller.scrollLeft,
-					scrollTop: scroller.scrollTop,
-					viewportInitialized: true
-				});
-			}, [
-				canvasState.viewMode,
-				model,
-				snapshot
-			]);
-			(0, react.useLayoutEffect)(() => {
-				if (phase !== "ready" || snapshot === void 0) return;
-				const scroller = bodyRef.current;
-				if (scroller === null) return;
-				const saved = model.getCanvasState(snapshot.map.id, canvasState.viewMode);
-				if (saved.viewportInitialized) {
-					scroller.scrollLeft = saved.scrollLeft;
-					scroller.scrollTop = saved.scrollTop;
-					return;
-				}
-				const current = nodeRefs.current.get(sessionId);
-				if (current !== void 0) {
-					scroller.scrollLeft = Math.max(0, current.offsetLeft + current.offsetWidth / 2 - scroller.clientWidth / 2);
-					scroller.scrollTop = Math.max(0, current.offsetTop + current.offsetHeight / 2 - scroller.clientHeight / 2);
-				}
-				model.setCanvasState(snapshot.map.id, {
-					...saved,
-					scrollLeft: scroller.scrollLeft,
-					scrollTop: scroller.scrollTop,
-					viewportInitialized: true
-				});
-			}, [
-				canvasState.viewMode,
-				model,
-				phase,
-				sessionId,
-				snapshot
-			]);
-			(0, react.useEffect)(() => () => {
-				persistViewport();
-			}, [persistViewport]);
-			(0, react.useEffect)(() => {
-				try {
-					window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, canvasState.viewMode);
-				} catch {}
-			}, [canvasState.viewMode]);
-			(0, react.useEffect)(() => {
-				if (snapshot === void 0) return;
-				const active = new Set(getThreadMapPath(snapshot, sessionId));
-				const nextCollapsed = new Set([...canvasState.collapsed].filter((id) => !active.has(id)));
-				if (nextCollapsed.size !== canvasState.collapsed.size) persistCanvasState({
-					...canvasState,
-					collapsed: nextCollapsed
-				});
-			}, [sessionId, snapshot?.revision]);
 			const onEnable = async () => {
 				setPhase("loading");
 				try {
-					const value = await enable(sessionId);
-					canvasMapIdRef.current = value.snapshot.map.id;
-					setCanvasState(model.getCanvasState(value.snapshot.map.id, readViewMode()));
+					await enable(sessionId);
 					setPhase("ready");
 				} catch {
 					setPhase("error");
@@ -4935,7 +5137,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				children: [(0, react_jsx_runtime.jsx)("p", { children: t("unavailable") }), (0, react_jsx_runtime.jsx)("button", {
 					style: styles.button,
 					onClick: () => {
-						reload(true);
+						setLoadAttempt((attempt) => attempt + 1);
 					},
 					children: t("retry")
 				})]
@@ -4954,24 +5156,169 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					})
 				]
 			});
-			const nodes = flattenThreadMap(snapshot);
-			const activePath = new Set(getThreadMapPath(snapshot, sessionId));
-			const visibleNodes = filterCollapsedThreadMapNodes(nodes, canvasState.collapsed);
-			const canvasLayout = layoutThreadMapCanvas(visibleNodes, canvasState.viewMode === "compact");
-			const canvasNodes = new Map(canvasLayout.nodes.map((node) => [node.sessionId, node]));
+			return (0, react_jsx_runtime.jsx)(ThreadMapCanvas, {
+				sessionId,
+				snapshot,
+				model,
+				open,
+				replyPreviews,
+				ExportAction,
+				t
+			}, snapshot.map.id);
+		}
+		function ThreadMapCanvas({ sessionId, snapshot, model, open, replyPreviews, ExportAction, t }) {
+			const mapId = snapshot.map.id;
+			const nodes = (0, react.useMemo)(() => flattenThreadMap(snapshot), [snapshot]);
+			const activePath = (0, react.useMemo)(() => new Set(getThreadMapPath(snapshot, sessionId)), [sessionId, snapshot]);
+			const [canvasState, setCanvasState] = (0, react.useState)(() => {
+				const saved = model.getCanvasState(mapId, readViewMode());
+				return {
+					...saved,
+					collapsed: new Set([...saved.collapsed].filter((id) => !activePath.has(id)))
+				};
+			});
+			const [viewport, setViewport] = (0, react.useState)();
+			const [previewTarget, setPreviewTarget] = (0, react.useState)();
+			const previewId = (0, react.useId)();
+			const nodeRefs = (0, react.useRef)(/* @__PURE__ */ new Map());
+			const pendingFocus = (0, react.useRef)(void 0);
+			const lastZoom = (0, react.useRef)(canvasState.zoom);
+			const bodyRef = (0, react.useRef)(null);
+			const frame = (0, react.useRef)(void 0);
+			const dragRef = (0, react.useRef)(null);
+			const visibleNodes = (0, react.useMemo)(() => filterCollapsedThreadMapNodes(nodes, canvasState.collapsed), [nodes, canvasState.collapsed]);
+			const compact = canvasState.viewMode === "compact";
+			const canvasLayout = (0, react.useMemo)(() => layoutThreadMapCanvas(visibleNodes, compact), [visibleNodes, compact]);
+			const canvasIndex = (0, react.useMemo)(() => indexThreadMapCanvas(canvasLayout), [canvasLayout]);
+			const drawn = (0, react.useMemo)(() => threadMapViewportContent(canvasIndex, viewport), [canvasIndex, viewport]);
+			const activePreview = previewTarget !== void 0 && drawn.nodes.some((node) => node.sessionId === previewTarget.sessionId) ? previewTarget : void 0;
 			const activeLabel = nodes.find((node) => node.sessionId === sessionId)?.question ?? t("root.label");
-			const childCounts = /* @__PURE__ */ new Map();
-			for (const node of nodes) {
-				if (node.parentSessionId === void 0) continue;
-				childCounts.set(node.parentSessionId, (childCounts.get(node.parentSessionId) ?? 0) + 1);
-			}
+			const parents = (0, react.useMemo)(() => new Set(nodes.map((node) => node.parentSessionId)), [nodes]);
+			const persistCanvasState = (next) => {
+				setCanvasState(next);
+				const current = model.getCanvasState(mapId, next.viewMode);
+				model.setCanvasState(mapId, {
+					...current,
+					viewMode: next.viewMode,
+					zoom: next.zoom,
+					collapsed: next.collapsed
+				});
+			};
+			const persistViewport = (0, react.useCallback)(() => {
+				const scroller = bodyRef.current;
+				if (scroller === null || scroller.clientWidth === 0 || scroller.clientHeight === 0) return;
+				const current = model.getCanvasState(mapId, canvasState.viewMode);
+				model.setCanvasState(mapId, {
+					...current,
+					scrollLeft: scroller.scrollLeft,
+					scrollTop: scroller.scrollTop,
+					viewportInitialized: true
+				});
+			}, [
+				canvasState.viewMode,
+				mapId,
+				model
+			]);
+			const measureViewport = (0, react.useCallback)(() => {
+				const scroller = bodyRef.current;
+				if (scroller === null || scroller.clientWidth === 0 || scroller.clientHeight === 0) return;
+				const zoom = canvasState.zoom;
+				const next = {
+					left: scroller.scrollLeft / zoom,
+					top: scroller.scrollTop / zoom,
+					right: (scroller.scrollLeft + scroller.clientWidth) / zoom,
+					bottom: (scroller.scrollTop + scroller.clientHeight) / zoom
+				};
+				setViewport((current) => current?.left === next.left && current.top === next.top && current.right === next.right && current.bottom === next.bottom ? current : next);
+			}, [canvasState.zoom]);
+			const scheduleViewport = (0, react.useCallback)(() => {
+				if (frame.current !== void 0) return;
+				frame.current = requestAnimationFrame(() => {
+					frame.current = void 0;
+					measureViewport();
+				});
+			}, [measureViewport]);
+			(0, react.useLayoutEffect)(() => {
+				const scroller = bodyRef.current;
+				if (scroller === null) return;
+				const saved = model.getCanvasState(mapId, canvasState.viewMode);
+				const zoom = canvasState.zoom;
+				if (saved.viewportInitialized) {
+					const factor = zoom / lastZoom.current;
+					scroller.scrollLeft = (saved.scrollLeft + scroller.clientWidth / 2) * factor - scroller.clientWidth / 2;
+					scroller.scrollTop = (saved.scrollTop + scroller.clientHeight / 2) * factor - scroller.clientHeight / 2;
+				} else {
+					const current = canvasIndex.nodesById.get(sessionId);
+					if (current !== void 0) {
+						scroller.scrollLeft = (current.x + current.width / 2) * zoom - scroller.clientWidth / 2;
+						scroller.scrollTop = (current.y + current.height / 2) * zoom - scroller.clientHeight / 2;
+					}
+				}
+				lastZoom.current = zoom;
+				persistViewport();
+				measureViewport();
+				const resize = new ResizeObserver(scheduleViewport);
+				resize.observe(scroller);
+				return () => {
+					resize.disconnect();
+					if (frame.current !== void 0) cancelAnimationFrame(frame.current);
+					frame.current = void 0;
+				};
+			}, [
+				canvasIndex,
+				canvasState.viewMode,
+				canvasState.zoom,
+				mapId,
+				measureViewport,
+				model,
+				persistViewport,
+				scheduleViewport,
+				sessionId
+			]);
+			(0, react.useLayoutEffect)(() => {
+				const target = pendingFocus.current;
+				if (target === void 0) return;
+				const button = nodeRefs.current.get(target);
+				if (button === void 0) return;
+				pendingFocus.current = void 0;
+				button.focus({ preventScroll: true });
+			}, [drawn.nodes]);
+			(0, react.useLayoutEffect)(() => {
+				if (activePreview === void 0 && previewTarget !== void 0) setPreviewTarget(void 0);
+			}, [activePreview, previewTarget]);
+			(0, react.useEffect)(() => {
+				try {
+					window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, canvasState.viewMode);
+				} catch {}
+			}, [canvasState.viewMode]);
 			const onNodeKeyDown = (event, nodeSessionId) => {
+				if (event.key === "Escape" && previewTarget !== void 0) {
+					event.preventDefault();
+					event.stopPropagation();
+					setPreviewTarget(void 0);
+					return;
+				}
 				const direction = event.key === "ArrowUp" ? "parent" : event.key === "ArrowDown" ? "child" : event.key === "ArrowLeft" ? "previous" : event.key === "ArrowRight" ? "next" : void 0;
 				if (direction === void 0) return;
 				const target = getThreadMapNavigationTarget(visibleNodes, nodeSessionId, direction);
 				if (target === void 0) return;
 				event.preventDefault();
-				nodeRefs.current.get(target)?.focus();
+				const button = nodeRefs.current.get(target);
+				if (button !== void 0) {
+					button.focus();
+					return;
+				}
+				const node = canvasIndex.nodesById.get(target);
+				const scroller = bodyRef.current;
+				if (node === void 0 || scroller === null) return;
+				pendingFocus.current = target;
+				scroller.scrollLeft = (node.x + node.width / 2) * canvasState.zoom - scroller.clientWidth / 2;
+				scroller.scrollTop = (node.y + node.height / 2) * canvasState.zoom - scroller.clientHeight / 2;
+				persistViewport();
+				measureViewport();
+			};
+			const dismissPreview = (anchor, trigger) => {
+				setPreviewTarget((current) => current?.anchor === anchor && current.trigger === trigger ? void 0 : current);
 			};
 			const onCanvasPointerDown = (event) => {
 				if (event.button !== 0 || event.target.closest("button") !== null) return;
@@ -5020,6 +5367,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 									})
 								})]
 							}),
+							ExportAction !== void 0 && (0, react_jsx_runtime.jsx)(ExportAction, { sessionId }, sessionId),
 							(0, react_jsx_runtime.jsx)("div", {
 								style: styles.viewSwitch,
 								role: "group",
@@ -5103,11 +5451,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 					(0, react_jsx_runtime.jsx)("div", {
 						ref: bodyRef,
 						style: styles.body,
-						onScroll: persistViewport,
+						onScroll: () => {
+							persistViewport();
+							scheduleViewport();
+						},
 						children: (0, react_jsx_runtime.jsx)("div", {
 							style: {
 								width: canvasLayout.width * canvasState.zoom,
-								height: canvasLayout.height * canvasState.zoom
+								height: canvasLayout.height * canvasState.zoom,
+								overflow: "clip"
 							},
 							children: (0, react_jsx_runtime.jsxs)("div", {
 								style: {
@@ -5122,33 +5474,32 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 								onPointerMove: onCanvasPointerMove,
 								onPointerUp: finishCanvasDrag,
 								onPointerCancel: finishCanvasDrag,
-								children: [(0, react_jsx_runtime.jsx)("svg", {
+								children: [viewport !== void 0 && (0, react_jsx_runtime.jsx)("svg", {
 									"aria-hidden": "true",
-									width: canvasLayout.width,
-									height: canvasLayout.height,
-									style: styles.canvasSvg,
-									children: canvasLayout.nodes.map((node) => {
-										if (node.parentSessionId === void 0) return null;
-										const parent = canvasNodes.get(node.parentSessionId);
-										if (parent === void 0) return null;
-										const x1 = parent.x + parent.width / 2;
-										const y1 = parent.y + parent.height;
-										const x2 = node.x + node.width / 2;
-										const y2 = node.y;
-										const bend = Math.max(24, (y2 - y1) * .5);
-										const active = activePath.has(node.sessionId) && activePath.has(parent.sessionId);
+									width: viewport.right - viewport.left,
+									height: viewport.bottom - viewport.top,
+									viewBox: `${viewport.left} ${viewport.top} ${viewport.right - viewport.left} ${viewport.bottom - viewport.top}`,
+									style: {
+										...styles.canvasSvg,
+										inset: "auto",
+										left: viewport.left,
+										top: viewport.top,
+										overflow: "hidden"
+									},
+									children: drawn.edges.map(({ from, to, x1, y1, x2, y2, bend }) => {
+										const active = activePath.has(to.sessionId) && activePath.has(from.sessionId);
 										return (0, react_jsx_runtime.jsx)("path", {
 											d: `M ${x1} ${y1} C ${x1} ${y1 + bend}, ${x2} ${y2 - bend}, ${x2} ${y2}`,
 											style: {
 												...styles.edge,
 												...active ? styles.activeEdge : {}
 											}
-										}, `${parent.sessionId}:${node.sessionId}`);
+										}, to.sessionId);
 									})
-								}), canvasLayout.nodes.map((node) => {
+								}), drawn.nodes.map((node) => {
 									const current = node.sessionId === sessionId;
 									const onActivePath = activePath.has(node.sessionId);
-									const hasChildren = (childCounts.get(node.sessionId) ?? 0) > 0;
+									const hasChildren = parents.has(node.sessionId);
 									const branchCollapsed = canvasState.collapsed.has(node.sessionId);
 									const label = node.question ?? t("root.label");
 									return (0, react_jsx_runtime.jsxs)("div", {
@@ -5176,7 +5527,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 												"aria-current": current ? "step" : void 0,
 												"aria-level": node.depth + 1,
 												"aria-label": current ? `${label}，${t("current.label")}` : label,
-												title: label,
+												"aria-describedby": activePreview?.sessionId === node.sessionId ? previewId : void 0,
 												style: {
 													...styles.node,
 													...hasChildren ? styles.nodeWithAction : {},
@@ -5186,7 +5537,28 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 													...node.depth === 0 ? styles.rootNode : {},
 													...current ? styles.currentNode : {}
 												},
+												onPointerEnter: (event) => {
+													if (event.pointerType !== "touch") setPreviewTarget({
+														sessionId: node.sessionId,
+														anchor: event.currentTarget,
+														trigger: "pointer"
+													});
+												},
+												onPointerLeave: (event) => {
+													dismissPreview(event.currentTarget, "pointer");
+												},
+												onFocus: (event) => {
+													if (event.currentTarget.matches(":focus-visible")) setPreviewTarget({
+														sessionId: node.sessionId,
+														anchor: event.currentTarget,
+														trigger: "keyboard"
+													});
+												},
+												onBlur: (event) => {
+													dismissPreview(event.currentTarget, "keyboard");
+												},
 												onClick: () => {
+													setPreviewTarget(void 0);
 													persistViewport();
 													open(node.sessionId);
 												},
@@ -5226,6 +5598,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 							})
 						})
 					}),
+					activePreview !== void 0 && (0, react_jsx_runtime.jsx)(NodeReplyPreview, {
+						target: activePreview,
+						id: previewId,
+						previews: replyPreviews,
+						viewport,
+						t
+					}, activePreview.sessionId),
 					(0, react_jsx_runtime.jsx)("span", {
 						style: styles.visuallyHidden,
 						"aria-live": "polite",
@@ -5234,11 +5613,204 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				]
 			});
 		}
+		function NodeReplyPreview({ target, id, previews, viewport, t }) {
+			const { anchor, sessionId } = target;
+			const ref = (0, react.useRef)(null);
+			const [position, setPosition] = (0, react.useState)({ visibility: "hidden" });
+			const getRevision = (0, react.useCallback)(() => previews.revision(sessionId), [previews, sessionId]);
+			const revision = (0, react.useSyncExternalStore)(previews.subscribe, getRevision, getRevision);
+			const [result, setResult] = (0, react.useState)();
+			(0, react.useLayoutEffect)(() => {
+				const panel = ref.current?.parentElement?.getBoundingClientRect();
+				if (panel === void 0) return;
+				const node = anchor.getBoundingClientRect();
+				const width = Math.min(300, panel.width - 16);
+				setPosition({
+					width,
+					left: Math.max(8, Math.min(node.left - panel.left, panel.width - width - 8)),
+					...panel.bottom - node.bottom >= 140 || node.top - panel.top < 140 ? { top: node.bottom - panel.top + 8 } : { bottom: panel.bottom - node.top + 8 }
+				});
+			}, [anchor, viewport]);
+			(0, react.useEffect)(() => {
+				const controller = new AbortController();
+				const { signal } = controller;
+				const read = () => {
+					previews.load(sessionId, signal).then((text) => {
+						if (!signal.aborted) setResult({
+							revision,
+							reply: { text }
+						});
+					}, () => {
+						if (!signal.aborted) setResult({ revision });
+					});
+				};
+				if (previews.get(sessionId) !== void 0) {
+					read();
+					return () => {
+						controller.abort();
+					};
+				}
+				const timer = window.setTimeout(read, 180);
+				return () => {
+					window.clearTimeout(timer);
+					controller.abort();
+				};
+			}, [
+				previews,
+				revision,
+				sessionId
+			]);
+			const current = result?.revision === revision ? result : void 0;
+			const reply = previews.get(sessionId) ?? current?.reply;
+			const text = reply !== void 0 ? reply.text ?? t("preview.empty") : current === void 0 ? t("preview.loading") : t("preview.unavailable");
+			return (0, react_jsx_runtime.jsx)("div", {
+				ref,
+				id,
+				role: "tooltip",
+				"aria-live": "polite",
+				style: {
+					...styles.replyPreview,
+					...position
+				},
+				children: text
+			});
+		}
 		//#endregion
 		//#region lib/types/client/ThreadMapTitle.js
 		function ThreadMapTitle({ useTabInfo }) {
 			return useTabInfo().tab.title;
 		}
+		//#endregion
+		//#region lib/types/client/quote-branch.js
+		const SLOT = "conversation.chat.text-interaction";
+		const ACTION = "threadmap-quote-branch";
+		function selectedAnswer(chat) {
+			const selection = document.getSelection();
+			if (chat === void 0 || selection === null || selection.isCollapsed) return;
+			const rowOf = (node) => (node instanceof Element ? node : node?.parentElement)?.closest("[data-chat-node-key]");
+			const row = rowOf(selection.anchorNode);
+			if (row === void 0 || row === null || row !== rowOf(selection.focusNode)) return;
+			const node = chat.nodes.get(row.dataset.chatNodeKey ?? "");
+			if (node?.kind !== "assistant-step" || node.location.turn === void 0) return;
+			const { turn, end } = node.location.turn;
+			if (end !== void 0) return {
+				turn,
+				atSeq: end.seq
+			};
+		}
+		function registerQuoteBranch(ctx, t, hasMember) {
+			const conversation = ctx.get("uiConversation");
+			if (conversation?.interactions === void 0) return;
+			const slots = ctx.slots;
+			const answer = (id) => selectedAnswer(conversation.binding(id).target("chat").getSnapshot());
+			function QuoteBranchAction(props) {
+				const sessionId = props.useSession((state) => state.sessionId);
+				const source = answer(sessionId);
+				if (source === void 0) return null;
+				const label = t("branch.quote");
+				const insertQuote = (branch) => {
+					const text = props.readText();
+					if (text === null) return;
+					if (!props.inputActions.insertQuote(text, branch ? {
+						label,
+						title: t("branch.quote.source", { turn: source.turn }),
+						body: text,
+						forkSource: {
+							sessionId,
+							atSeq: source.atSeq
+						}
+					} : void 0)) return;
+					props.clearSelection();
+					props.dismiss();
+				};
+				const button = (text, branch) => react.default.createElement("button", {
+					type: "button",
+					style: styles.button,
+					onPointerDown: (event) => {
+						event.preventDefault();
+					},
+					onClick: () => {
+						insertQuote(branch);
+					}
+				}, text);
+				return react.default.createElement("div", { style: {
+					display: "flex",
+					gap: 4
+				} }, button(t("branch.quote.plain"), false), button(label, true));
+			}
+			ctx.effect(() => slots.inject(SLOT, () => slots.register({
+				name: SLOT,
+				key: ACTION
+			}, QuoteBranchAction)), "thread-map: quote branch action");
+			const interactions = conversation.interactions;
+			ctx.effect(() => interactions.register({
+				id: ACTION,
+				priority: 1,
+				onInteraction(request) {
+					if (request.trigger !== "selection" || !hasMember(request.sessionId) || request.readText() === null || answer(request.sessionId) === void 0) return;
+					request.open();
+				}
+			}), "thread-map: quote branch gesture");
+		}
+		//#endregion
+		//#region lib/types/client/reply-preview-cache.js
+		const maxAgeMs = 6e4;
+		const maxEntries = 128;
+		/** Retain recent excerpts for this client, with validity tied to the DSH session list. */
+		var ReplyPreviewCache = class {
+			sessions;
+			read;
+			entries = /* @__PURE__ */ new Map();
+			constructor(sessions, read) {
+				this.sessions = sessions;
+				this.read = read;
+			}
+			subscribe = (listener) => this.sessions.subscribe(listener);
+			revision(id) {
+				const row = this.sessions.getSnapshot().byId[id];
+				return row === void 0 ? void 0 : `${row.updatedAt}:${row.running}:${row.blank}`;
+			}
+			get(id) {
+				const entry = this.entries.get(id);
+				return entry !== void 0 && entry.expiresAt > Date.now() && entry.revision === this.revision(id) ? entry : void 0;
+			}
+			/** Discard entries as soon as a session starts, changes, or leaves the list. */
+			prune() {
+				for (const id of this.entries.keys()) if (this.get(id) === void 0) this.entries.delete(id);
+			}
+			async load(id, signal) {
+				signal.throwIfAborted();
+				const entry = this.get(id);
+				if (entry !== void 0) {
+					this.entries.delete(id);
+					this.entries.set(id, entry);
+					return entry.text;
+				}
+				const revision = this.revision(id);
+				let changed = false;
+				const unsubscribe = this.subscribe(() => {
+					if (this.revision(id) !== revision) changed = true;
+				});
+				try {
+					const text = await this.read(id, signal);
+					signal.throwIfAborted();
+					const row = this.sessions.getSnapshot().byId[id];
+					if (!changed && revision !== void 0 && row?.running === false && this.revision(id) === revision) {
+						this.prune();
+						this.entries.delete(id);
+						this.entries.set(id, {
+							text,
+							revision,
+							expiresAt: Date.now() + maxAgeMs
+						});
+						if (this.entries.size > maxEntries) this.entries.delete(this.entries.keys().next().value);
+					}
+					return text;
+				} finally {
+					unsubscribe();
+				}
+			}
+		};
 		//#endregion
 		//#region lib/types/client/index.js
 		const NS = "threadMap";
@@ -5252,6 +5824,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			"sidebarRight",
 			"sidebarRightTabs",
 			"conversationSubmitTargets",
+			"uiConversation",
 			"uiWorkspace",
 			"workspaceSessionPresentation"
 		];
@@ -5265,7 +5838,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const sessions = ctx.get("sessions");
 			const remote = ctx.remote.threadMap;
 			const model = new ThreadMapClientModel();
+			const presentation = ctx.get("workspaceSessionPresentation");
+			const submitTargets = ctx.get("conversationSubmitTargets");
+			const usesModernHost = presentation.invalidate !== void 0;
 			const exportedSessions = /* @__PURE__ */ new Set();
+			const unacceptedBranches = /* @__PURE__ */ new Map();
 			const navigationTimers = /* @__PURE__ */ new Set();
 			let navigationMotionTimer;
 			let navigationRevision = 0;
@@ -5319,7 +5896,7 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
 			const openThreadMapSession = async (sessionId) => {
 				const revision = ++navigationRevision;
 				const alreadyCurrent = selectedSessionId(sessions.list.getSnapshot()) === sessionId;
-				ctx.sidebarRight.prepareTabIn(sessionId, THREAD_MAP_KIND);
+				if ("prepareTabIn" in ctx.sidebarRight && typeof ctx.sidebarRight.prepareTabIn === "function") ctx.sidebarRight.prepareTabIn(sessionId, THREAD_MAP_KIND);
 				if (!alreadyCurrent) {
 					const warmable = sessions.binding(sessionId)?.session;
 					if (typeof warmable?.open === "function") await warmable.open();
@@ -5329,16 +5906,48 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
 						ctx.uiWorkspace.openSession(sessionId);
 					});
 				}
+				if (usesModernHost) {
+					const reveal = (frames) => {
+						if (revision !== navigationRevision) return;
+						if (selectedSessionId(sessions.list.getSnapshot()) === sessionId) try {
+							ctx.sidebarRight.openTab(THREAD_MAP_KIND);
+							return;
+						} catch (error) {
+							if (frames === 0) {
+								console.warn("ThreadMap could not open its tab", error);
+								return;
+							}
+						}
+						if (frames === 0) return;
+						const timer = setTimeout(() => {
+							navigationTimers.delete(timer);
+							reveal(frames - 1);
+						}, 16);
+						navigationTimers.add(timer);
+					};
+					reveal(30);
+				}
 			};
 			ctx.effect(() => () => {
 				for (const timer of navigationTimers) clearTimeout(timer);
 				navigationTimers.clear();
 			}, "thread-map: navigation timers");
-			const load = async (sessionId) => {
-				const snapshot = valueOf(await remote.get({ sessionId }));
+			const load = async (sessionId, signal) => {
+				signal?.throwIfAborted();
+				let snapshot;
+				if (signal === void 0) snapshot = valueOf(await remote.get({ sessionId }));
+				else for await (const item of remote.readGraph({ sessionId }, signal)) snapshot = item.snapshot;
+				signal?.throwIfAborted();
 				if (snapshot !== void 0) model.update(snapshot);
 				return snapshot;
 			};
+			const replyPreviews = new ReplyPreviewCache(sessions.list, async (sessionId, signal) => {
+				let excerpt;
+				for await (const item of remote.readReplyPreview({ sessionId }, signal)) excerpt = item.excerpt;
+				signal.throwIfAborted();
+				return excerpt;
+			});
+			ctx.effect(() => replyPreviews.subscribe(() => replyPreviews.prune()), "thread-map: reply preview cache");
 			const enable = async (rootSessionId) => {
 				const value = valueOf(await remote.enable({ rootSessionId }));
 				model.update(value.snapshot);
@@ -5349,32 +5958,63 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
 				zh,
 				en
 			}), "thread-map: dictionaries");
+			if (submitTargets.supportsQuoteFork === true) registerQuoteBranch(ctx, t, (id) => model.rootFor(id) !== void 0);
 			ctx.effect(() => ctx.sidebarRightTabs.register(threadMapDefinition(t)), "thread-map: tab type");
-			ctx.effect(() => ctx.workspaceSessionPresentation.register(THREAD_MAP_ID, (list) => model.project(list)), "thread-map: workspace projection");
-			remote.list().then(async (result) => {
-				if (!result.ok) return;
-				model.replace(result.value.maps);
+			ctx.effect(() => presentation.register(THREAD_MAP_ID, (list) => model.project(list, usesModernHost)), "thread-map: workspace projection");
+			if (usesModernHost) ctx.effect(() => model.subscribe(() => presentation.invalidate?.()), "thread-map: projection updates");
+			const indexReady = (async () => {
+				try {
+					model.mergeMembershipIndex(valueOf(await remote.membershipIndex()));
+					if (!usesModernHost) await sessions.refresh();
+				} catch (error) {
+					console.warn("ThreadMap could not load the membership index", error);
+				}
+			})();
+			ctx.effect(() => submitTargets.register(THREAD_MAP_ID, async (request) => {
+				const sources = new Set(request.quotes?.flatMap(({ summary }) => summary?.forkSource?.sessionId === request.sourceSessionId ? [summary.forkSource.atSeq] : []));
+				if (sources.size > 1) throw new Error(t("branch.quote.conflict"));
+				const atSeq = [...sources][0];
+				if (request.mode === "steer" && atSeq === void 0) return void 0;
+				if (model.rootFor(request.sourceSessionId) === void 0) await indexReady;
+				const root = model.rootFor(request.sourceSessionId) ?? (await load(request.sourceSessionId))?.map.rootSessionId;
+				if (root === void 0) return void 0;
+				const binding = sessions.binding(request.sourceSessionId);
+				if (atSeq === void 0 && binding?.session.getSnapshot().blank === true && request.sourceSessionId !== root) return void 0;
+				const previous = unacceptedBranches.get(request.sourceSessionId);
+				let pending = previous?.text === request.text && previous.atSeq === atSeq ? previous : void 0;
+				if (pending === void 0) {
+					const forked = valueOf(await remote.fork({
+						parentSessionId: request.sourceSessionId,
+						question: request.text,
+						...atSeq === void 0 ? {} : { atSeq }
+					}));
+					pending = {
+						text: request.text,
+						atSeq,
+						child: forked.childSessionId
+					};
+					if (request.afterAccepted !== void 0) unacceptedBranches.set(request.sourceSessionId, pending);
+					model.update(forked.snapshot);
+				}
+				const child = pending.child;
 				await sessions.refresh();
-			});
-			ctx.effect(() => ctx.conversationSubmitTargets.register(THREAD_MAP_ID, async (request) => {
-				if (request.mode === "steer") return void 0;
-				const snapshot = model.get(request.sourceSessionId) ?? await load(request.sourceSessionId);
-				if (snapshot === void 0) return void 0;
-				if (sessions.binding(request.sourceSessionId)?.session.getSnapshot().blank === true && request.sourceSessionId !== snapshot.map.rootSessionId) return void 0;
-				const forked = valueOf(await remote.fork({
-					parentSessionId: request.sourceSessionId,
-					question: request.text
-				}));
-				model.update(forked.snapshot);
-				await sessions.refresh();
-				openThreadMapSession(forked.childSessionId);
-				return forked.childSessionId;
+				const openTarget = () => {
+					if (unacceptedBranches.get(request.sourceSessionId) === pending) unacceptedBranches.delete(request.sourceSessionId);
+					if (selectedSessionId(sessions.list.getSnapshot()) === request.sourceSessionId) openThreadMapSession(child).catch((error) => {
+						console.warn("ThreadMap could not open the new branch", error);
+					});
+				};
+				if (request.afterAccepted !== void 0) request.afterAccepted(openTarget);
+				else openTarget();
+				return child;
 			}), "thread-map: submit target");
 			const paneInjected = () => ({
 				model,
 				load,
+				replyPreviews,
 				enable,
-				open: (sessionId) => openThreadMapSession(sessionId)
+				open: (sessionId) => openThreadMapSession(sessionId),
+				...usesModernHost ? { ExportAction: ExportFromPane } : {}
 			});
 			ctx.effect(() => ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register({
 				name: "sidebar.right.pane.tab",
@@ -5397,7 +6037,7 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
 					try {
 						const childSessionId = await sessions.fork({
 							sessionId,
-							atSeq: seq,
+							...seq === void 0 ? {} : { atSeq: seq },
 							increaseTitle: true
 						});
 						exportedSessions.add(childSessionId);
@@ -5425,11 +6065,26 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
 					}
 				}, label);
 			}
-			ctx.effect(() => ctx.slots.inject("conversation.chat.branch-action", () => ctx.slots.register({
-				name: "conversation.chat.branch-action",
-				locale: NS,
-				select: (owner) => model.get(owner.sessionId) === void 0 ? null : {}
-			}, ExportBranchAction)), "thread-map: branch export");
+			function ExportFromPane({ sessionId }) {
+				const session = sessions.binding(sessionId)?.session;
+				const canExport = react.default.useSyncExternalStore((listener) => session?.subscribe(listener) ?? (() => {}), () => {
+					const state = session?.getSnapshot();
+					return state !== void 0 && !state.blank && !state.running;
+				});
+				return react.default.createElement(ExportBranchAction, {
+					sessionId,
+					unavailable: !canExport,
+					t
+				});
+			}
+			if (!usesModernHost) {
+				const legacySlots = ctx.slots;
+				ctx.effect(() => legacySlots.inject("conversation.chat.branch-action", () => legacySlots.register({
+					name: "conversation.chat.branch-action",
+					locale: NS,
+					select: (owner) => model.rootFor(owner.sessionId) === void 0 ? null : {}
+				}, ExportBranchAction)), "thread-map: branch export");
+			}
 		}
 		async function apply(ctx) {
 			const disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE);
@@ -5441,6 +6096,7 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
 				"sidebarRight",
 				"sidebarRightTabs",
 				"conversationSubmitTargets",
+				"uiConversation",
 				"uiWorkspace",
 				"workspaceSessionPresentation"
 			], registerUi);

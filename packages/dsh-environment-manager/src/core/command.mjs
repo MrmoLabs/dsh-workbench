@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process'
 import { mkdir, open } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { once } from 'node:events'
+import { setTimeout } from 'node:timers/promises'
 import { interpolate } from './util.mjs'
 
 export function materializeRecipe(recipe, variables) {
@@ -91,8 +93,12 @@ export async function spawnDetached(command, options = {}) {
     windowsVerbatimArguments: executable.windowsVerbatimArguments,
     stdio: ['ignore', handle.fd, handle.fd],
   })
-  child.unref()
-  await handle.close()
+  try {
+    await once(child, 'spawn')
+    child.unref()
+  } finally {
+    await handle.close()
+  }
   return child.pid
 }
 
@@ -108,9 +114,18 @@ export function isProcessRunning(pid) {
 
 export async function stopProcessTree(pid) {
   if (!isProcessRunning(pid)) return
-  if (process.platform === 'win32') {
-    await runCommand({ file: 'taskkill.exe', args: ['/PID', String(pid), '/T', '/F'] })
-    return
+  try {
+    if (process.platform === 'win32') {
+      await runCommand({ file: 'taskkill.exe', args: ['/PID', String(pid), '/T', '/F'] })
+    } else {
+      process.kill(-pid, 'SIGTERM')
+    }
+  } catch (error) {
+    if (isProcessRunning(pid)) throw error
   }
-  process.kill(-pid, 'SIGTERM')
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (!isProcessRunning(pid)) return
+    await setTimeout(50)
+  }
+  throw new Error(`进程 ${pid} 未能停止`)
 }

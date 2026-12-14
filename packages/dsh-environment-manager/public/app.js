@@ -53,6 +53,10 @@ function versionName(id) {
   return state.data.catalog.versions.find(item => item.id === id)?.name ?? id
 }
 
+function supportsDesktopPlugins(version) {
+  return Boolean(version?.recipes?.desktopPluginInit?.file && version.recipes.desktopPluginInstall?.file)
+}
+
 function itemName(kind, id) {
   return state.data.catalog[kind].find(item => item.id === id)?.name ?? id
 }
@@ -182,6 +186,7 @@ function renderEnvironments() {
   }
   target.innerHTML = state.data.environments.map(environment => {
     const running = environment.status === 'running'
+    const desktop = environment.target === 'desktop'
     const startDisabled = !['stopped'].includes(environment.status)
     const pluginSyncPending = environment.configurationDrift === 'plugins'
     const coreRebuildPending = environment.configurationDrift === 'core'
@@ -191,19 +196,22 @@ function renderEnvironments() {
       <dl class="environment-details">
         <div><dt>DSH 版本</dt><dd>${esc(versionName(environment.versionId))}</dd></div>
         <div><dt>构建源码</dt><dd>${esc(versionSourceSummary(version))}</dd></div>
-        <div><dt>访问地址</dt><dd>127.0.0.1:${esc(environment.port)}</dd></div>
+        <div><dt>运行类型</dt><dd>${desktop ? 'DSH Desktop' : 'DSH Web'}</dd></div>
+        <div><dt>${desktop ? '调试端口' : '访问地址'}</dt><dd>${desktop ? `${esc(environment.port)}–${esc(environment.port + 2)}` : `127.0.0.1:${esc(environment.port)}`}</dd></div>
         <div><dt>Profile</dt><dd>${esc(environment.profile)}</dd></div>
         <div><dt>最近构建</dt><dd>${esc(formatTime(environment.build?.builtAt))}</dd></div>
       </dl>
       <div><div class="meta">补丁</div><div class="chips">${environment.patchIds.length ? extensionChips(environment, 'patches', environment.patchIds) : '<span class="chip">原版，无补丁</span>'}</div></div>
-      <div style="margin-top:10px"><div class="meta">插件</div><div class="chips">${environment.pluginIds.length ? extensionChips(environment, 'plugins', environment.pluginIds) : '<span class="chip">无额外插件</span>'}</div></div>
+      <div style="margin-top:10px"><div class="meta">受管插件</div><div class="chips">${environment.pluginIds.length ? extensionChips(environment, 'plugins', environment.pluginIds) : desktop && !supportsDesktopPlugins(version) ? '<span class="chip">在 Desktop 窗口中管理</span>' : '<span class="chip">无受管插件</span>'}</div></div>
       <div class="card-actions">
         <button data-action="edit">配置 / 增减扩展</button>
         <button data-action="duplicate">复制实例</button>
         <button data-action="${pluginSyncPending ? 'sync-plugins' : 'build'}" ${running ? 'disabled' : ''} title="${running && pluginSyncPending ? '请先停止实例，再同步插件' : running && coreRebuildPending ? '请先停止实例，再重新构建' : ''}">${pluginSyncPending ? '同步插件' : environment.build ? '重建' : '构建'}</button>
-        <button data-action="start" ${startDisabled ? 'disabled' : ''}>启动</button>
+        ${desktop && supportsDesktopPlugins(version) && environment.build && !coreRebuildPending && !pluginSyncPending ? `<button data-action="sync-plugins" ${running ? 'disabled' : ''}>同步插件</button>` : ''}
+        <button data-action="start" ${startDisabled ? 'disabled' : ''}>${desktop ? '启动 Desktop' : '启动'}</button>
         <button data-action="stop" ${running ? '' : 'disabled'}>停止</button>
-        <button data-action="open" ${running ? '' : 'disabled'}>打开</button>
+        <button data-action="restart" ${running && !pluginSyncPending && !coreRebuildPending ? '' : 'disabled'}>重启</button>
+        ${desktop ? '' : `<button data-action="open" ${running ? '' : 'disabled'}>打开</button>`}
         <button data-action="logs">日志</button>
         <button class="danger-quiet" data-action="delete" ${running ? 'disabled' : ''}>删除</button>
       </div>
@@ -328,12 +336,31 @@ function showEnvironmentDialog(environment, { duplicate = false, versionChange =
     : undefined
   form.elements.versionId.value = alternateVersion ?? environment?.versionId ?? state.data.catalog.versions[0]?.id ?? ''
   form.elements.versionId.disabled = versionLocked
-  form.elements.port.value = duplicate ? nextPort() : environment?.port ?? nextPort()
+  form.elements.target.value = environment?.target ?? 'web'
+  form.elements.target.disabled = versionLocked
+  form.elements.port.value = editing ? environment.port : nextPort(form.elements.target.value)
   form.elements.profile.value = environment?.profile ?? state.data.settings.defaultProfile
   renderCompatibilityChoices(form.elements.versionId.value, environment)
+  updateEnvironmentTarget(form)
   $('#environment-version-lock').hidden = !versionLocked
   $('#environment-dialog-title').textContent = versionChange ? '复制为新版本实例' : duplicate ? '复制为独立实例' : editing ? '配置独立实例' : '新建独立实例'
   if (!$('#environment-dialog').open) $('#environment-dialog').showModal()
+}
+
+function updateEnvironmentTarget(form) {
+  const desktop = form.elements.target.value === 'desktop'
+  const version = state.data.catalog.versions.find(item => item.id === form.elements.versionId.value)
+  const supported = version?.recipes?.desktopStart?.file && version.recipes.desktopPrepare
+  const desktopPlugins = supportsDesktopPlugins(version)
+  form.elements.target.setCustomValidity(desktop && !supported ? '该版本未配置 Desktop 命令适配器' : '')
+  form.elements.port.max = desktop ? '65533' : '65535'
+  form.elements.profile.disabled = desktop
+  $('#environment-profile-field').hidden = desktop
+  $('#environment-plugin-field').hidden = desktop && !desktopPlugins
+  $('#environment-web-hint').hidden = desktop && !desktopPlugins
+  $('#environment-desktop-hint').hidden = !desktop
+  $('#environment-desktop-manual-plugins').hidden = !desktop || desktopPlugins
+  $('#environment-port-label').textContent = desktop ? '调试起始端口' : '启动端口'
 }
 
 function copyForVersionChange() {
@@ -520,11 +547,14 @@ async function savePluginCompatibility(event) {
   await refresh({ quiet: true })
 }
 
-function nextPort() {
-  const used = new Set(state.data.environments.map(item => item.port))
+function nextPort(target) {
+  const ports = (type, port) => type === 'desktop' ? [port, port + 1, port + 2] : [port]
+  const used = new Set(state.data.environments.flatMap(item => ports(item.target, item.port)))
+  used.add(Number(window.location.port))
   let port = state.data.settings.startPort
-  while (used.has(port)) port += 1
-  return port
+  const max = target === 'desktop' ? 65533 : 65535
+  while (port <= max && ports(target, port).some(candidate => used.has(candidate))) port += 1
+  return port <= max ? port : ''
 }
 
 function selectedValues(form, name) {
@@ -534,20 +564,23 @@ function selectedValues(form, name) {
 async function saveEnvironment(event) {
   event.preventDefault()
   const form = event.currentTarget
+  const desktop = form.elements.target.value === 'desktop'
+  const version = state.data.catalog.versions.find(item => item.id === form.elements.versionId.value)
   const payload = {
     editingId: form.elements.editing.value || undefined,
     id: form.elements.id.value,
     name: form.elements.name.value,
     versionId: form.elements.versionId.value,
+    target: form.elements.target.value,
     port: Number(form.elements.port.value),
     profile: form.elements.profile.value,
     patchIds: selectedValues(form, 'patchIds'),
-    pluginIds: selectedValues(form, 'pluginIds'),
+    pluginIds: desktop && !supportsDesktopPlugins(version) ? [] : selectedValues(form, 'pluginIds'),
   }
   await api('/api/environments', { method: 'POST', body: JSON.stringify(payload) })
   $('#environment-dialog').close()
   const changedBuiltEnvironment = Boolean(form.elements.editing.value && state.data.environments.find(item => item.id === form.elements.editing.value)?.build)
-  toast(changedBuiltEnvironment ? '实例配置已保存；只改插件时点击“同步插件”，补丁变化才需要重建' : '实例配置已保存；点击“构建”安装所选补丁与插件')
+  toast(desktop ? 'Desktop 实例配置已保存' : changedBuiltEnvironment ? '实例配置已保存；只改插件时点击“同步插件”，补丁变化才需要重建' : '实例配置已保存；点击“构建”安装所选补丁与插件')
   await refresh({ quiet: true })
 }
 
@@ -572,7 +605,7 @@ async function environmentAction(card, action) {
     switchTab('activity')
   } else {
     await api(`/api/environments/${encodeURIComponent(id)}/${action}`, { method: 'POST' })
-    toast(action === 'start' ? '环境已启动' : '环境已停止')
+    toast(action === 'stop' ? '环境已停止' : environment.target === 'desktop' ? '正在打开 Desktop，请查看窗口或运行日志' : '环境已启动')
   }
   await refresh({ quiet: true })
 }
@@ -863,7 +896,15 @@ document.addEventListener('click', async event => {
   }
 })
 
-$('#environment-form [name=versionId]').addEventListener('change', event => renderCompatibilityChoices(event.target.value))
+$('#environment-form [name=versionId]').addEventListener('change', event => {
+  renderCompatibilityChoices(event.target.value)
+  updateEnvironmentTarget(event.target.form)
+})
+$('#environment-form [name=target]').addEventListener('change', event => {
+  const form = event.target.form
+  if (!form.elements.editing.value) form.elements.port.value = nextPort(event.target.value)
+  updateEnvironmentTarget(form)
+})
 $('#settings-form').addEventListener('submit', event => saveSettings(event).catch(error => toast(error.message, true)))
 $('#settings-form').addEventListener('input', () => { state.settingsDirty = true })
 $('#theme-toggle').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'))

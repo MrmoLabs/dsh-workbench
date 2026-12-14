@@ -90,6 +90,7 @@ import z from '@deepseek-ai/schemastery';
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import { threadMapDomainSpec } from "./domain.js";
 import { shouldCreateFreshChild } from "./fork-policy.js";
+import { readLatestReplyPreview } from "./reply-preview.js";
 import { ThreadMapRepository } from "./repository.js";
 export * from "./domain.js";
 export * from "./fork-policy.js";
@@ -111,18 +112,27 @@ let ThreadMapService = (() => {
     let _instanceExtraInitializers = [];
     let _enable_decorators;
     let _get_decorators;
+    let _readGraph_decorators;
+    let _readReplyPreview_decorators;
     let _list_decorators;
+    let _membershipIndex_decorators;
     let _fork_decorators;
     return class ThreadMapService extends _classSuper {
         static {
             const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
             _enable_decorators = [Remote('enable')];
             _get_decorators = [Remote('get')];
+            _readGraph_decorators = [Remote({ mode: 'stream' })];
+            _readReplyPreview_decorators = [Remote({ mode: 'stream' })];
             _list_decorators = [Remote('list')];
+            _membershipIndex_decorators = [Remote('membershipIndex')];
             _fork_decorators = [Remote('fork')];
             __esDecorate(this, null, _enable_decorators, { kind: "method", name: "enable", static: false, private: false, access: { has: obj => "enable" in obj, get: obj => obj.enable }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _get_decorators, { kind: "method", name: "get", static: false, private: false, access: { has: obj => "get" in obj, get: obj => obj.get }, metadata: _metadata }, null, _instanceExtraInitializers);
+            __esDecorate(this, null, _readGraph_decorators, { kind: "method", name: "readGraph", static: false, private: false, access: { has: obj => "readGraph" in obj, get: obj => obj.readGraph }, metadata: _metadata }, null, _instanceExtraInitializers);
+            __esDecorate(this, null, _readReplyPreview_decorators, { kind: "method", name: "readReplyPreview", static: false, private: false, access: { has: obj => "readReplyPreview" in obj, get: obj => obj.readReplyPreview }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _list_decorators, { kind: "method", name: "list", static: false, private: false, access: { has: obj => "list" in obj, get: obj => obj.list }, metadata: _metadata }, null, _instanceExtraInitializers);
+            __esDecorate(this, null, _membershipIndex_decorators, { kind: "method", name: "membershipIndex", static: false, private: false, access: { has: obj => "membershipIndex" in obj, get: obj => obj.membershipIndex }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _fork_decorators, { kind: "method", name: "fork", static: false, private: false, access: { has: obj => "fork" in obj, get: obj => obj.fork }, metadata: _metadata }, null, _instanceExtraInitializers);
             if (_metadata) Object.defineProperty(this, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
         }
@@ -142,16 +152,50 @@ let ThreadMapService = (() => {
             return this.requireRepository().enable(request.rootSessionId);
         }
         /** Find the map containing one root or internal Session. */
-        async get(request) {
+        async get(request, signal) {
+            signal?.throwIfAborted();
             return this.requireRepository().getForSession(request.sessionId);
+        }
+        /** Load the visible graph over DSH's cancellable stream carrier. */
+        async *readGraph(request, signal) {
+            signal.throwIfAborted();
+            const snapshot = await this.get(request, signal);
+            signal.throwIfAborted();
+            yield snapshot === undefined ? {} : { snapshot };
+        }
+        /** Preview one graph member's own latest assistant reply on demand. */
+        async *readReplyPreview(request, signal) {
+            const env_1 = { stack: [], error: void 0, hasError: false };
+            try {
+                signal.throwIfAborted();
+                if (!this.requireRepository().hasSession(request.sessionId)) {
+                    yield {};
+                    return;
+                }
+                const source = __addDisposableResource(env_1, await this.ctx.sessionQuery.observeSession(request.sessionId, { signal, projectionMode: 'none' }), false);
+                const excerpt = await readLatestReplyPreview(source, signal);
+                signal.throwIfAborted();
+                yield excerpt === undefined ? {} : { excerpt };
+            }
+            catch (e_1) {
+                env_1.error = e_1;
+                env_1.hasError = true;
+            }
+            finally {
+                __disposeResources(env_1);
+            }
         }
         /** List every persisted ThreadMap. */
         async list() {
             return { maps: this.requireRepository().list() };
         }
+        /** Return the session-to-root lookup needed for sidebar projection on startup. */
+        async membershipIndex() {
+            return this.requireRepository().membershipIndex();
+        }
         /** Fork one completed node and attach the resulting Session to its map. */
         async fork(request) {
-            const env_1 = { stack: [], error: void 0, hasError: false };
+            const env_2 = { stack: [], error: void 0, hasError: false };
             try {
                 const repository = this.requireRepository();
                 const current = repository.getForSession(request.parentSessionId);
@@ -159,9 +203,36 @@ let ThreadMapService = (() => {
                     throw new Error(`ThreadMap parent Session "${request.parentSessionId}" is not enabled`);
                 }
                 let childSessionId;
-                const source = __addDisposableResource(env_1, await this.ctx.sessionQuery.observeSession(request.parentSessionId), false);
+                const atSeq = request.atSeq;
+                let parentSessionId = request.parentSessionId;
+                // Inherited answers belong to the ancestor that originally answered them.
+                // Native forks preserve event sequences in the inherited prefix.
+                if (atSeq !== undefined) {
+                    const parents = new Map(current.members.map(member => [member.sessionId, member.parentSessionId]));
+                    while (true) {
+                        const env_3 = { stack: [], error: void 0, hasError: false };
+                        try {
+                            const candidate = __addDisposableResource(env_3, await this.ctx.sessionQuery.observeSession(parentSessionId), false);
+                            if (candidate.events[atSeq]?.type !== 'turn/end') {
+                                throw new Error('ThreadMap requires a completed turn for the selected answer');
+                            }
+                            const ancestor = parents.get(parentSessionId);
+                            if (atSeq >= candidate.inheritedEventCount || ancestor === undefined)
+                                break;
+                            parentSessionId = ancestor;
+                        }
+                        catch (e_2) {
+                            env_3.error = e_2;
+                            env_3.hasError = true;
+                        }
+                        finally {
+                            __disposeResources(env_3);
+                        }
+                    }
+                }
+                const source = __addDisposableResource(env_2, await this.ctx.sessionQuery.observeSession(parentSessionId), false);
                 const hasCompletedTurn = source.events.some(event => event.type === 'turn/end');
-                if (shouldCreateFreshChild(request.parentSessionId, current.map.rootSessionId, hasCompletedTurn)) {
+                if (shouldCreateFreshChild(parentSessionId, current.map.rootSessionId, hasCompletedTurn)) {
                     const created = await this.ctx.sessionController.create({
                         ...(source.header.cwd === undefined ? {} : { cwd: source.header.cwd }),
                         ...(source.header.agentPreset === undefined ? {} : { agentPreset: source.header.agentPreset }),
@@ -170,20 +241,20 @@ let ThreadMapService = (() => {
                 }
                 else {
                     const forked = await this.ctx.sessionController.fork({
-                        sessionId: request.parentSessionId,
-                        ...(request.atSeq === undefined ? {} : { atSeq: request.atSeq }),
+                        sessionId: parentSessionId,
+                        ...(atSeq === undefined ? {} : { atSeq }),
                     });
                     childSessionId = forked.sessionId;
                 }
-                const snapshot = await repository.attach(request.parentSessionId, childSessionId, request.question, request.atSeq);
+                const snapshot = await repository.attach(parentSessionId, childSessionId, request.question, atSeq);
                 return { childSessionId, snapshot };
             }
-            catch (e_1) {
-                env_1.error = e_1;
-                env_1.hasError = true;
+            catch (e_3) {
+                env_2.error = e_3;
+                env_2.hasError = true;
             }
             finally {
-                __disposeResources(env_1);
+                __disposeResources(env_2);
             }
         }
         requireRepository() {

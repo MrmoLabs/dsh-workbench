@@ -8,6 +8,7 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { Domain, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { threadMapDomainSpec } from './domain.ts'
 import { shouldCreateFreshChild } from './fork-policy.ts'
+import { readLatestReplyPreview } from './reply-preview.ts'
 import { ThreadMapRepository } from './repository.ts'
 import type {
   ThreadMapAggregate,
@@ -17,6 +18,7 @@ import type {
   ThreadMapForkRequest,
   ThreadMapForkValue,
   ThreadMapId,
+  ThreadMapIndexValue,
   ThreadMapListValue,
   ThreadMapSnapshot,
 } from './types.ts'
@@ -80,14 +82,44 @@ export class ThreadMapService extends TypertRemoteService {
 
   /** Find the map containing one root or internal Session. */
   @Remote('get')
-  async get(request: ThreadMapGetRequest): Promise<ThreadMapSnapshot | undefined> {
+  async get(request: ThreadMapGetRequest, signal?: AbortSignal): Promise<ThreadMapSnapshot | undefined> {
+    signal?.throwIfAborted()
     return this.requireRepository().getForSession(request.sessionId)
+  }
+
+  /** Load the visible graph over DSH's cancellable stream carrier. */
+  @Remote({ mode: 'stream' })
+  async *readGraph(request: ThreadMapGetRequest, signal: AbortSignal): AsyncIterable<{ snapshot?: ThreadMapSnapshot }> {
+    signal.throwIfAborted()
+    const snapshot = await this.get(request, signal)
+    signal.throwIfAborted()
+    yield snapshot === undefined ? {} : { snapshot }
+  }
+
+  /** Preview one graph member's own latest assistant reply on demand. */
+  @Remote({ mode: 'stream' })
+  async *readReplyPreview(request: ThreadMapGetRequest, signal: AbortSignal): AsyncIterable<{ excerpt?: string }> {
+    signal.throwIfAborted()
+    if (!this.requireRepository().hasSession(request.sessionId)) {
+      yield {}
+      return
+    }
+    using source = await this.ctx.sessionQuery.observeSession(request.sessionId, { signal, projectionMode: 'none' })
+    const excerpt = await readLatestReplyPreview(source, signal)
+    signal.throwIfAborted()
+    yield excerpt === undefined ? {} : { excerpt }
   }
 
   /** List every persisted ThreadMap. */
   @Remote('list')
   async list(): Promise<ThreadMapListValue> {
     return { maps: this.requireRepository().list() }
+  }
+
+  /** Return the session-to-root lookup needed for sidebar projection on startup. */
+  @Remote('membershipIndex')
+  async membershipIndex(): Promise<ThreadMapIndexValue> {
+    return this.requireRepository().membershipIndex()
   }
 
   /** Fork one completed node and attach the resulting Session to its map. */
@@ -99,9 +131,25 @@ export class ThreadMapService extends TypertRemoteService {
       throw new Error(`ThreadMap parent Session "${request.parentSessionId}" is not enabled`)
     }
     let childSessionId
-    using source = await this.ctx.sessionQuery.observeSession(request.parentSessionId)
+    const atSeq = request.atSeq
+    let parentSessionId = request.parentSessionId
+    // Inherited answers belong to the ancestor that originally answered them.
+    // Native forks preserve event sequences in the inherited prefix.
+    if (atSeq !== undefined) {
+      const parents = new Map(current.members.map(member => [member.sessionId, member.parentSessionId]))
+      while (true) {
+        using candidate = await this.ctx.sessionQuery.observeSession(parentSessionId)
+        if (candidate.events[atSeq]?.type !== 'turn/end') {
+          throw new Error('ThreadMap requires a completed turn for the selected answer')
+        }
+        const ancestor = parents.get(parentSessionId)
+        if (atSeq >= candidate.inheritedEventCount || ancestor === undefined) break
+        parentSessionId = ancestor
+      }
+    }
+    using source = await this.ctx.sessionQuery.observeSession(parentSessionId)
     const hasCompletedTurn = source.events.some(event => event.type === 'turn/end')
-    if (shouldCreateFreshChild(request.parentSessionId, current.map.rootSessionId, hasCompletedTurn)) {
+    if (shouldCreateFreshChild(parentSessionId, current.map.rootSessionId, hasCompletedTurn)) {
       const created = await this.ctx.sessionController.create({
         ...(source.header.cwd === undefined ? {} : { cwd: source.header.cwd }),
         ...(source.header.agentPreset === undefined ? {} : { agentPreset: source.header.agentPreset }),
@@ -109,16 +157,16 @@ export class ThreadMapService extends TypertRemoteService {
       childSessionId = created.sessionId
     } else {
       const forked = await this.ctx.sessionController.fork({
-        sessionId: request.parentSessionId,
-        ...(request.atSeq === undefined ? {} : { atSeq: request.atSeq }),
+        sessionId: parentSessionId,
+        ...(atSeq === undefined ? {} : { atSeq }),
       })
       childSessionId = forked.sessionId
     }
     const snapshot = await repository.attach(
-      request.parentSessionId,
+      parentSessionId,
       childSessionId,
       request.question,
-      request.atSeq,
+      atSeq,
     )
     return { childSessionId, snapshot }
   }

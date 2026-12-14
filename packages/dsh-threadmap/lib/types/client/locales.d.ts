@@ -16,6 +16,9 @@ export declare const zh: {
     readonly 'view.tree': "完整画布";
     readonly 'view.compact': "缩略画布";
     readonly 'canvas.hint': "拖动空白处可平移画布。";
+    readonly 'preview.loading': "正在读取回答…";
+    readonly 'preview.empty': "此分支暂无回答";
+    readonly 'preview.unavailable': "暂时无法读取回答";
     readonly 'zoom.label': "画布缩放";
     readonly 'zoom.out': "缩小画布";
     readonly 'zoom.in': "放大画布";
@@ -23,6 +26,10 @@ export declare const zh: {
     readonly 'context.inheritance': "当前路径继承 {depth} 层历史；总 token 是路径累计，多步工具调用会重复携带当前上下文。";
     readonly 'branch.collapse': "折叠“{question}”的子分支";
     readonly 'branch.expand': "展开“{question}”的子分支";
+    readonly 'branch.quote': "引用并分支";
+    readonly 'branch.quote.plain': "引用文本";
+    readonly 'branch.quote.source': "从第 {turn} 轮回答创建分支";
+    readonly 'branch.quote.conflict': "草稿引用了多个分支起点，请只保留同一轮的分支引用。";
     readonly 'empty.title': "尚未启用 ThreadMap";
     readonly 'empty.description': "启用后，后续每次提问都会从当前节点创建一个新分支。";
     readonly enable: "为当前对话启用";

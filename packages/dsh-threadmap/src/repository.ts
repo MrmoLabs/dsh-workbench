@@ -8,6 +8,7 @@ import {
   type ThreadMapAggregate,
   type ThreadMapEnableValue,
   type ThreadMapId as ThreadMapIdType,
+  type ThreadMapIndexValue,
   type ThreadMapSnapshot,
 } from './types.ts'
 
@@ -28,6 +29,7 @@ export interface ThreadMapRepositoryOptions {
 /** Atomic map-level persistence over the storage-domain table. */
 export class ThreadMapRepository {
   private readonly mapBySession = new Map<SessionId, ThreadMapIdType>()
+  private readonly rootByMap = new Map<ThreadMapIdType, SessionId>()
   private operationTail: Promise<void> = Promise.resolve()
   private readonly now: () => string
   private readonly createId: () => ThreadMapIdType
@@ -55,6 +57,7 @@ export class ThreadMapRepository {
         revision: 0,
       }
       await this.maps.put(id, aggregate)
+      this.rootByMap.set(id, rootSessionId)
       this.mapBySession.set(rootSessionId, id)
       return { snapshot: aggregate, created: true }
     })
@@ -67,11 +70,22 @@ export class ThreadMapRepository {
     return this.maps.get(mapId)
   }
 
+  hasSession(sessionId: SessionId): boolean {
+    return this.mapBySession.has(sessionId)
+  }
+
   /** Read all maps in stable identity order. */
   list(): readonly ThreadMapSnapshot[] {
     return [...this.maps.entries()]
       .sort(([left], [right]) => String(left).localeCompare(String(right)))
       .map(([, aggregate]) => aggregate)
+  }
+
+  /** The roots and sessions are already indexed when the repository opens. */
+  membershipIndex(): ThreadMapIndexValue {
+    return { entries: Array.from(this.mapBySession, ([sessionId, mapId]) => ({
+      sessionId, rootSessionId: this.rootByMap.get(mapId)!,
+    })) }
   }
 
   /** Attach a newly forked Session below an existing node. */
@@ -111,6 +125,7 @@ export class ThreadMapRepository {
 
   private rebuildMembershipIndex(): void {
     for (const [, aggregate] of this.maps.entries()) {
+      this.rootByMap.set(aggregate.map.id, aggregate.map.rootSessionId)
       this.claim(aggregate.map.rootSessionId, aggregate.map.id)
       for (const member of aggregate.members) {
         if (member.mapId !== aggregate.map.id) {

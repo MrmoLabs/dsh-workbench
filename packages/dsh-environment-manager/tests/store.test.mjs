@@ -122,6 +122,16 @@ test('adapter review preserves official provenance and legacy commands are migra
   const store = new ManagerStore({ dataRoot, workspaceRoot: join(import.meta.dirname, '..', '..', '..') })
   try {
     await store.load()
+    const builtInId = 'dsh-0.1.6-alpha.1'
+    const webRecipes = { prepare: { file: 'custom-prepare' }, start: { file: 'custom-start' } }
+    store.findVersion(builtInId).recipes = webRecipes
+    await store.save()
+    await store.load()
+    const builtInRecipes = store.findVersion(builtInId).recipes
+    assert.deepEqual(builtInRecipes.start, webRecipes.start)
+    assert.deepEqual(builtInRecipes.prepare, webRecipes.prepare)
+    assert.ok(builtInRecipes.desktopStart.file)
+    assert.ok(builtInRecipes.desktopPrepare.length)
     await store.registerVersion({
       id: 'dsh-review',
       name: 'DSH Review',

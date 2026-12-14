@@ -1,0 +1,383 @@
+diff --git a/packages/client/ui-conversation/src/client/apply.ts b/packages/client/ui-conversation/src/client/apply.ts
+index fb8b1a5..44347b6 100644
+--- a/packages/client/ui-conversation/src/client/apply.ts
++++ b/packages/client/ui-conversation/src/client/apply.ts
+@@ -300,6 +300,8 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
+   })
+ 
+   const inputHub = new InputHub(ctx, t)
++  ctx.effect(() => ctx.reflect.provide('conversationSubmitTargets', inputHub.submitTargets), 'ui-conversation: target service')
++  ctx.effect(() => inputHub.disposeSubmitTargets(), 'ui-conversation: submit targets')
+   const composerBlocks = new ComposerBlockRegistry()
+ 
+   ctx.inject(['commandUi'], (scope) => {
+diff --git a/packages/client/ui-conversation/src/client/input/hub.ts b/packages/client/ui-conversation/src/client/input/hub.ts
+index 397a90b..7841009 100644
+--- a/packages/client/ui-conversation/src/client/input/hub.ts
++++ b/packages/client/ui-conversation/src/client/input/hub.ts
+@@ -52,12 +52,16 @@ interface ConversationAttachmentFace {
+   ): Promise<SubmitOutcome>
+   serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): Promise<DraftAttachmentSerializationResult>
+   releaseDraftAttachment(id: DraftAttachmentId): void
++  rebindDraftFiles(sessionId: SessionId, ids: readonly DraftAttachmentId[], uploadImages: boolean): void
++  waitForDraftFiles(ids: readonly DraftAttachmentId[], signal: AbortSignal): Promise<void>
+ }
+ 
+ declare module '@deepseek-ai/dsh-api-session-controller/client' {
+   interface SessionReferenceSourceMap {
+     /** A Session whose composer draft holds attachments, kept without its event connection. */
+     draft: unknown
++    /** A destination retained until its redirected composer submission settles. */
++    composerSubmit: unknown
+   }
+ }
+ 
+@@ -92,7 +96,42 @@ function takeUnloadMark(sessionId: SessionId): boolean {
+ }
+ 
+ /** Session-addressed input facade registry (SessionInputResolver face + composer-layer extras). */
++export interface ConversationSubmitRequest {
++  readonly sourceSessionId: SessionId
++  readonly text: string
++  readonly mode: InputSubmitMode
++  readonly signal: AbortSignal
++  /** Register a callback run after the target accepts this submission. */
++  afterAccepted(callback: () => void): void
++}
++
++type SubmitTargetResolver = (
++  request: ConversationSubmitRequest,
++) => SessionId | undefined | Promise<SessionId | undefined>
++
++declare module '@deepseek-ai/cordis' {
++  interface Context {
++    conversationSubmitTargets: {
++      register(id: string, resolver: SubmitTargetResolver): () => void
++    }
++  }
++}
++
+ export class InputHub implements SessionInputResolver {
++  private readonly targetResolvers = new Map<string, SubmitTargetResolver>()
++
++  readonly submitTargets = {
++    register: (id: string, resolve: SubmitTargetResolver): (() => void) => {
++      if (this.targetResolvers.has(id)) throw new Error('duplicate composer submit target: ' + id)
++      this.targetResolvers.set(id, resolve)
++      return () => { this.targetResolvers.delete(id) }
++    },
++  }
++
++  disposeSubmitTargets(): void {
++    this.targetResolvers.clear()
++  }
++
+   private readonly shells = new WeakMap<SessionBinding, SessionInputShell>()
+ 
+   /**
+@@ -354,12 +393,10 @@ export class InputHub implements SessionInputResolver {
+   }
+ 
+   /**
+-   * Default sink: prompt while the composer holds the sent draft. The session
+-   * is always a real host entity (materialized when its workspace was picked),
+-   * so there is exactly one path; a refused or failed prompt is an ordinary
+-   * prompt failure (banner via promptError, draft kept in the composer).
++   * Default sink for ordinary prompts. Resolvers run before admission and the
++   * source composer retains its draft until the selected Session accepts it.
+    */
+-  private sink(
++  private async sink(
+     session: SessionFace,
+     text: string,
+     attachmentIds: readonly DraftAttachmentId[],
+@@ -370,7 +407,39 @@ export class InputHub implements SessionInputResolver {
+     if (text === '' && attachmentIds.length === 0) {
+       return session.prompt([], mode, signal).then(result => result.ok ? { kind: 'success' } : { kind: 'error' })
+     }
+-    return this.conversation().sendSession(session, text, attachmentIds, mode, signal, accept)
++    const conversation = this.conversation()
++    const sourceSessionId = session.getSnapshot().sessionId
++    for (const resolve of this.targetResolvers.values()) {
++      signal.throwIfAborted()
++      const callbacks: Array<() => void> = []
++      const sessionId = await resolve({
++        sourceSessionId, text, mode, signal,
++        afterAccepted: callback => { callbacks.push(callback) },
++      })
++      if (sessionId === undefined) continue
++      if (sessionId === sourceSessionId) break
++
++      signal.throwIfAborted()
++      const result = await this.sessions().using(sessionId, { source: 'composerSubmit', signal }, async ({ binding }) => {
++        let accepted = false
++        try {
++          if (attachmentIds.length > 0) {
++            conversation.rebindDraftFiles(sessionId, attachmentIds, true)
++            await conversation.waitForDraftFiles(attachmentIds, signal)
++          }
++          const outcome = await conversation.sendSession(binding.session, text, attachmentIds, mode, signal, accept)
++          accepted = outcome.kind === 'success'
++          return outcome
++        } finally {
++          if (!accepted && attachmentIds.length > 0) conversation.rebindDraftFiles(sourceSessionId, attachmentIds, true)
++        }
++      })
++      if (result.kind === 'success') {
++        for (const callback of callbacks) queueMicrotask(callback)
++      }
++      return result
++    }
++    return conversation.sendSession(session, text, attachmentIds, mode, signal, accept)
+   }
+ 
+   /**
+diff --git a/packages/client/ui-conversation/src/client/service.ts b/packages/client/ui-conversation/src/client/service.ts
+index a33de6e..7e07cd8 100644
+--- a/packages/client/ui-conversation/src/client/service.ts
++++ b/packages/client/ui-conversation/src/client/service.ts
+@@ -379,6 +379,12 @@ export class ConversationController extends Service implements IConversation {
+     }
+   }
+ 
++  /** Wait for draft files restaged by a composer target change. */
++  async waitForDraftFiles(ids: readonly DraftAttachmentId[], signal: AbortSignal): Promise<void> {
++    await Promise.all(ids.map(id => this.fileUploadOperations.get(id)?.done))
++    signal.throwIfAborted()
++  }
++
+   private beginFileUpload(sessionId: SessionId, attachment: ComposerAttachment): void {
+     this.fileUploadOperations.get(attachment.id)?.controller.abort()
+     const controller = new AbortController()
+diff --git a/packages/client/ui-workspace/src/client/index.ts b/packages/client/ui-workspace/src/client/index.ts
+index dabb0b8..618a810 100644
+--- a/packages/client/ui-workspace/src/client/index.ts
++++ b/packages/client/ui-workspace/src/client/index.ts
+@@ -48,7 +48,7 @@ import {
+   type ArchiveSessionInjected, type DirectoryFlowSlotName, type ForkSessionInjected, menuOpenStateFactory, type PinSessionInjected,
+   type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
+   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
+-  type WorkspaceActionRequest, type SessionIdInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected,
++  type WorkspaceActionRequest, type SessionIdInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected, type WorkspaceSessionProjector,
+ } from './contract/slots.ts'
+ import { createWorkspaceShortcutControls, installWorkspaceShortcuts } from './shortcuts.ts'
+ import { UiWorkspaceService } from './navigation.ts'
+@@ -169,6 +169,20 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
+   const viewHandle = createWorkspaceViewStore()
+   const viewInstance = viewHandle.create()
+   const viewStore: typeof viewHandle = { ...viewHandle, create: () => viewInstance }
++  const projectionRevision = createSnapshotStore(0)
++  const projectors = new Map<string, WorkspaceSessionProjector>()
++  const invalidate = (): void => { projectionRevision.set(projectionRevision.getSnapshot() + 1) }
++  const workspaceSessionPresentation = {
++    register(id: string, project: WorkspaceSessionProjector): () => void {
++      if (projectors.has(id)) throw new Error('duplicate workspace Session projector: ' + id)
++      projectors.set(id, project)
++      invalidate()
++      return () => { projectors.delete(id); invalidate() }
++    },
++    invalidate,
++  }
++  ctx.effect(() => ctx.reflect.provide('workspaceSessionPresentation', workspaceSessionPresentation), 'ui-workspace: presentation service')
++  ctx.effect(() => () => { projectors.clear(); invalidate() }, 'ui-workspace: Session presentation')
+   const rowToast = createSnapshotStore<RowToastState | null>(null)
+   let toastSeq = 0
+   const notify = (toast: RowToast): void => { rowToast.set({ ...toast, seq: ++toastSeq }) }
+@@ -393,6 +407,8 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
+     startSession: (workspaceId, options) => { uiWorkspace.startSession(workspaceId, options) },
+     open: openSession,
+     searchSessions,
++    projectSessions: list => [...projectors.values()].reduce((current, project) => project(current), list),
++    presentationRevision: projectionRevision,
+     searchResultLimit: sessions.searchResultLimit,
+     requestSessionRename,
+     notifyArchivedNotOpenable: () => { notify({ kind: 'archivedNotOpenable' }) },
+diff --git a/packages/client/ui-workspace/src/client/contract/slots.ts b/packages/client/ui-workspace/src/client/contract/slots.ts
+index 7cba1a7..601ebe1 100644
+--- a/packages/client/ui-workspace/src/client/contract/slots.ts
++++ b/packages/client/ui-workspace/src/client/contract/slots.ts
+@@ -47,7 +47,7 @@ import type {
+ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
+ import type { EmptyWorkspaceOwnerProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+-import type { SessionSearchResultItem } from '@deepseek-ai/dsh-api-session-controller/client'
++import type { SessionListState, SessionSearchResultItem } from '@deepseek-ai/dsh-api-session-controller/client'
+ import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
+ import type { SessionActivity, WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
+ import type { SessionId } from '@deepseek-ai/dsh-session/types'
+@@ -276,7 +276,23 @@ export type DirectoryPickingHooks = PropsHooks<DirectoryPickingInjected['hooks']
+  * Data reads use the global framework hooks; these are the Host actions the
+  * browsing region drives.
+  */
++export type WorkspaceSessionProjector = (list: SessionListState) => SessionListState
++
++declare module '@deepseek-ai/cordis' {
++  interface Context {
++    workspaceSessionPresentation: {
++      register(id: string, project: WorkspaceSessionProjector): () => void
++      invalidate(): void
++    }
++  }
++}
++
+ export type WorkspaceBrowserInjected = {
++  readonly projectSessions?: WorkspaceSessionProjector
++  readonly presentationRevision?: {
++    getSnapshot(): number
++    subscribe(listener: () => void): () => void
++  }
+   /** Dismiss the settled Workspace dialog. */
+   settleWorkspaceAction: () => void
+   hooks: DirectoryPickingInjected['hooks'] & {
+diff --git a/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx b/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
+index c719749..7e35351 100644
+--- a/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
++++ b/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
+@@ -16,6 +16,7 @@
+  */
+ import {
+   type ComponentProps, type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState,
++  useSyncExternalStore,
+ } from 'react'
+ import clsx from 'clsx'
+ import { WorkspaceDialogs } from './WorkspaceDialogs.tsx'
+@@ -819,7 +820,7 @@ interface RemoteSearchState {
+ 
+ /** Flat search body: local metadata matches plus the current Host result page. */
+ function SearchResults({
+-  useSessions,
++  list,
+   useSessionStatus,
+   open,
+   onUnarchive,
+@@ -832,7 +833,8 @@ function SearchResults({
+   usePanelInfo,
+   useSessionAccess,
+   t,
+-}: Pick<WorkspaceBrowserProps, 'useSessions' | 'useSessionStatus' | 'open' | 't' | 'usePanelInfo' | 'useSessionAccess'> & {
++}: Pick<WorkspaceBrowserProps, 'useSessionStatus' | 'open' | 't' | 'usePanelInfo' | 'useSessionAccess'> & {
++  list: SessionListState
+   workspaces: readonly WorkspaceView[]
+   archivedSessionIds: readonly SessionNode['id'][]
+   /** Search matches follow the archived filter selected for the list. */
+@@ -844,7 +846,6 @@ function SearchResults({
+   resultLimit: number
+ }) {
+   const panelActive = usePanelInfo(info => info.activePanelId !== null)
+-  const list = useSessions(s => s)
+   const statuses = useSessionStatus(s => s)
+   const currentRemote = remote.query === query
+     ? remote
+@@ -929,6 +930,9 @@ function SearchResults({
+  * @param props - composed slot props (shell owner share + store + injected actions).
+  * @returns the region element tree.
+  */
++const subscribeToNoProjection = (): (() => void) => () => {}
++const noProjectionRevision = (): number => 0
++
+ export function WorkspaceBrowser({
+   wide,
+   usePanelInfo,
+@@ -951,6 +955,8 @@ export function WorkspaceBrowser({
+   unarchiveSession,
+   createWorkspace,
+   searchSessions,
++  projectSessions,
++  presentationRevision,
+   searchResultLimit,
+   useDirectoryFlow,
+   useHostInfo,
+@@ -969,7 +975,12 @@ export function WorkspaceBrowser({
+   const addShortcut = shortcuts.find(row => row.id === 'workspace.add')
+   const shortcutState = useWorkspaceShortcuts(state => state)
+   // Ordering remains live while the rail or search replaces the list body.
+-  const list = useSessions(state => state)
++  const rawList = useSessions(state => state)
++  const revision = useSyncExternalStore(
++    presentationRevision?.subscribe ?? subscribeToNoProjection,
++    presentationRevision?.getSnapshot ?? noProjectionRevision,
++  )
++  const list = useMemo(() => projectSessions?.(rawList) ?? rawList, [projectSessions, rawList, revision])
+   const storedWorkspaces = useWorkspaces(state => state.items)
+   // The resolved name, not `t`, is the memo dependency: the bound seat keeps
+   // its identity across a language switch.
+@@ -1010,8 +1021,8 @@ export function WorkspaceBrowser({
+   const currentBlank = currentRowId !== undefined && list.byId[currentRowId]?.blank === true ? currentRowId : undefined
+   const ungroupedMemberIds = useMemo(() => {
+     const accounted = new Set(workspaces.flatMap(workspace => workspace.sessionIds))
+-    return list.ids.filter(id => list.byId[id] !== undefined && !accounted.has(id))
+-  }, [list, workspaces])
++    return rawList.ids.filter(id => rawList.byId[id] !== undefined && !accounted.has(id))
++  }, [rawList, workspaces])
+   const orderState = useMemo(
+     () => ({ pinnedSessionIds, archivedSessionIds }),
+     [archivedSessionIds, pinnedSessionIds],
+@@ -1020,12 +1031,12 @@ export function WorkspaceBrowser({
+     () => ({ ...orderState, archivedFilter }),
+     [orderState, archivedFilter],
+   )
+-  const flatMemberIds = useMemo(() => sessionMemberIds(list), [list])
++  const flatMemberIds = useMemo(() => sessionMemberIds(rawList), [rawList])
+   const orderedWorkspaces = useMemo(() => workspaces.map((workspace) => {
+     const memberIds = workspace.sessionIds
+     const baseOrder = orderBy === 'updated'
+-      ? orderByRecency(memberIds, list.byId)
+-      : reconcileManualOrder(memberIds, sessionOrderByAccount[workspace.workspaceId], list.byId, orderState)
++      ? orderByRecency(memberIds, rawList.byId)
++      : reconcileManualOrder(memberIds, sessionOrderByAccount[workspace.workspaceId], rawList.byId, orderState)
+     return {
+       ...workspace,
+       sessionIds: pinCurrentBlank(
+@@ -1033,25 +1044,25 @@ export function WorkspaceBrowser({
+         currentBlank !== undefined && memberIds.includes(currentBlank) ? currentBlank : undefined,
+       ),
+     }
+-  }), [currentBlank, list.byId, orderBy, orderState, sessionOrderByAccount, workspaces])
++  }), [currentBlank, rawList.byId, orderBy, orderState, sessionOrderByAccount, workspaces])
+   const orderedUngroupedSessionIds = useMemo(() => {
+     const baseOrder = orderBy === 'updated'
+-      ? orderByRecency(ungroupedMemberIds, list.byId)
+-      : reconcileManualOrder(ungroupedMemberIds, sessionOrderByAccount[UNGROUPED_KEY], list.byId, orderState)
++      ? orderByRecency(ungroupedMemberIds, rawList.byId)
++      : reconcileManualOrder(ungroupedMemberIds, sessionOrderByAccount[UNGROUPED_KEY], rawList.byId, orderState)
+     return pinCurrentBlank(
+       baseOrder,
+       currentBlank !== undefined && ungroupedMemberIds.includes(currentBlank) ? currentBlank : undefined,
+     )
+-  }, [currentBlank, list.byId, orderBy, orderState, sessionOrderByAccount, ungroupedMemberIds])
++  }, [currentBlank, rawList.byId, orderBy, orderState, sessionOrderByAccount, ungroupedMemberIds])
+   const orderedFlatSessionIds = useMemo(() => {
+     const baseOrder = orderBy === 'updated'
+-      ? orderByRecency(flatMemberIds, list.byId)
+-      : reconcileManualOrder(flatMemberIds, sessionOrderByAccount[FLAT_SESSION_ORDER_KEY], list.byId, orderState)
++      ? orderByRecency(flatMemberIds, rawList.byId)
++      : reconcileManualOrder(flatMemberIds, sessionOrderByAccount[FLAT_SESSION_ORDER_KEY], rawList.byId, orderState)
+     return pinCurrentBlank(
+       baseOrder,
+       currentBlank !== undefined && flatMemberIds.includes(currentBlank) ? currentBlank : undefined,
+     )
+-  }, [currentBlank, flatMemberIds, list.byId, orderBy, orderState, sessionOrderByAccount])
++  }, [currentBlank, flatMemberIds, rawList.byId, orderBy, orderState, sessionOrderByAccount])
+   const activeSessionOrders = useMemo<Readonly<Record<string, readonly SessionId[]>>>(() => Object.fromEntries([
+     ...orderedWorkspaces.map(workspace => [workspace.workspaceId, workspace.sessionIds] as const),
+     [UNGROUPED_KEY, orderedUngroupedSessionIds] as const,
+@@ -1402,7 +1413,7 @@ export function WorkspaceBrowser({
+             <SearchResults
+               usePanelInfo={usePanelInfo}
+               useSessionAccess={useSessionAccess}
+-              useSessions={useSessions}
++              list={list}
+               useSessionStatus={useSessionStatus}
+               open={openSearchResult}
+               onUnarchive={onSessionUnarchive}
+@@ -1410,7 +1421,9 @@ export function WorkspaceBrowser({
+               archivedSessionIds={archivedSessionIds}
+               archivedFilter={archivedFilter}
+               query={normalizedQuery}
+-              remote={remoteSearch}
++              remote={{ ...remoteSearch, items: remoteSearch.items.filter(item =>
++                rawList.byId[item.sessionId] === undefined || list.byId[item.sessionId] !== undefined,
++              ) }}
+               resultLimit={searchResultLimit}
+               t={t}
+             />

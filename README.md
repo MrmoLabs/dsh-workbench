@@ -10,7 +10,7 @@ ThreadMap relies on DSH extension points for session projection, branch actions,
 
 ## Highlights
 
-- Manage multiple DSH releases with isolated source trees, `DSH_HOME`, profiles, plugins, ports, logs, and processes.
+- Run DSH Web and source-built DSH Desktop instances side by side with isolated source trees, `DSH_HOME`, profiles, plugins, ports, logs, and processes.
 - Keep built-in ThreadMap DSH releases, exact commits, patches, and immutable SHA-256 registrations.
 - Inherit plugin compatibility for a new DSH release in one operation and mark it pending until verified; patches remain exact-version assets.
 - Register npm, Git, or local-source plugins and attach screenshots, choose a cover, and browse a gallery.
@@ -50,8 +50,8 @@ The manager uses Node.js built-ins, so installing project dependencies is not re
 
 1. Open **Source & extension catalog** and fetch the required official DSH tag.
 2. Use **Inherit / verify plugins** to establish pending compatibility for a new release in bulk.
-3. Create an instance and select its DSH release, matching patch, ThreadMap plugin, and port.
-4. Build and start the instance, then open its DSH Web page.
+3. Create an instance and select its runtime, DSH release, matching patch, and port. Web instances and supported Desktop releases can also preselect plugins such as ThreadMap.
+4. Build and start the instance, then open its Web page or launch its native Desktop window. See the [manager guide](packages/dsh-environment-manager/README.md) for Desktop requirements.
 5. After runtime verification, promote plugin compatibility from pending to verified.
 
 ## Settings and paths

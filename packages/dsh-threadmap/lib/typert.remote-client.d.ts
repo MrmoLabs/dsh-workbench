@@ -3,20 +3,26 @@ import type {
   RemoteResult,
   TypertRemoteContribution,
 } from '@deepseek-ai/dsh-typert-protocol'
-import type { ThreadMapEnableRequest, ThreadMapEnableValue, ThreadMapForkRequest, ThreadMapForkValue, ThreadMapGetRequest, ThreadMapListValue, ThreadMapSnapshot } from 'dsh-threadmap/types'
+import type { ThreadMapEnableRequest, ThreadMapEnableValue, ThreadMapForkRequest, ThreadMapForkValue, ThreadMapGetRequest, ThreadMapIndexValue, ThreadMapListValue, ThreadMapSnapshot } from 'dsh-threadmap/types'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespace$7468726561644d6170 {
     enable: (request: ThreadMapEnableRequest) => Promise<RemoteResult<ThreadMapEnableValue>>
     fork: (request: ThreadMapForkRequest) => Promise<RemoteResult<ThreadMapForkValue>>
-    get: (request: ThreadMapGetRequest) => Promise<RemoteResult<ThreadMapSnapshot | undefined>>
+    get: (request: ThreadMapGetRequest, signal?: AbortSignal) => Promise<RemoteResult<ThreadMapSnapshot | undefined>>
     list: () => Promise<RemoteResult<ThreadMapListValue>>
+    membershipIndex: () => Promise<RemoteResult<ThreadMapIndexValue>>
+    readGraph: (request: ThreadMapGetRequest, signal?: AbortSignal) => AsyncIterable<{ snapshot?: ThreadMapSnapshot; }>
+    readReplyPreview: (request: ThreadMapGetRequest, signal?: AbortSignal) => AsyncIterable<{ excerpt?: string; }>
   }
   interface TypertRemoteMap {
     'threadMap/enable': (request: ThreadMapEnableRequest) => Promise<RemoteResult<ThreadMapEnableValue>>
     'threadMap/fork': (request: ThreadMapForkRequest) => Promise<RemoteResult<ThreadMapForkValue>>
-    'threadMap/get': (request: ThreadMapGetRequest) => Promise<RemoteResult<ThreadMapSnapshot | undefined>>
+    'threadMap/get': (request: ThreadMapGetRequest, signal?: AbortSignal) => Promise<RemoteResult<ThreadMapSnapshot | undefined>>
     'threadMap/list': () => Promise<RemoteResult<ThreadMapListValue>>
+    'threadMap/membershipIndex': () => Promise<RemoteResult<ThreadMapIndexValue>>
+    'threadMap/readGraph': (request: ThreadMapGetRequest, signal?: AbortSignal) => AsyncIterable<{ snapshot?: ThreadMapSnapshot; }>
+    'threadMap/readReplyPreview': (request: ThreadMapGetRequest, signal?: AbortSignal) => AsyncIterable<{ excerpt?: string; }>
   }
   interface TypertRemoteNamespaceMap {
     'threadMap': TypertRemoteNamespace$7468726561644d6170

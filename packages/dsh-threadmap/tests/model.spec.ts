@@ -10,6 +10,7 @@ import {
   layoutThreadMapCanvas,
   ThreadMapClientModel,
 } from '../src/client/model.ts'
+import { indexThreadMapCanvas, threadMapViewportContent } from '../src/client/viewport.ts'
 
 const sid = (value: string): SessionId => value as SessionId
 
@@ -87,9 +88,24 @@ describe('ThreadMap client projection', () => {
     expect(compact.nodes[1]!.y).toBeLessThan(regular.nodes[1]!.y)
   })
 
-  it('hides internal Sessions while aliasing selection to the visible root', () => {
+  it('mounts only viewport nodes while retaining an edge that crosses between off-screen endpoints', () => {
+    const index = indexThreadMapCanvas({ width: 1200, height: 1000, nodes: [
+      { sessionId: sid('root'), depth: 0, x: 0, y: 0, width: 100, height: 50 },
+      { sessionId: sid('child'), parentSessionId: sid('root'), depth: 1, x: 900, y: 500, width: 100, height: 50 },
+    ] })
+
+    const crossing = threadMapViewportContent(index, { left: 460, right: 540, top: 245, bottom: 305 })
+    expect(crossing.nodes).toEqual([])
+    expect(crossing.edges.map(edge => edge.to.sessionId)).toEqual([sid('child')])
+    const away = threadMapViewportContent(index, { left: 460, right: 540, top: 60, bottom: 95 })
+    expect(away.edges).toEqual([])
+    const end = threadMapViewportContent(index, { left: 860, right: 1030, top: 485, bottom: 570 })
+    expect(end.nodes.map(node => node.sessionId)).toEqual([sid('child')])
+  })
+
+  it('projects the sidebar from just the membership index at startup', () => {
     const model = new ThreadMapClientModel()
-    model.replace([snapshot()])
+    model.mergeMembershipIndex({ entries: ['root', 'a', 'a1', 'b'].map(id => ({ sessionId: sid(id), rootSessionId: sid('root') })) })
     const summaries = Object.fromEntries(['root', 'a', 'a1', 'b', 'ordinary'].map(id => [sid(id), { id: sid(id) }]))
     const source = {
       ids: [sid('root'), sid('a'), sid('a1'), sid('b'), sid('ordinary')],
@@ -105,6 +121,23 @@ describe('ThreadMap client projection', () => {
     expect(projected.ids).toEqual([sid('root'), sid('ordinary')])
     expect(projected.current).toBe(sid('root'))
     expect(Object.keys(projected.byId)).toEqual(['root', 'ordinary'])
+    expect(model.get(sid('root'))).toBeUndefined()
+    expect(model.get(sid('a1'))).toBeUndefined()
+  })
+
+  it('keeps a blank baseline of a populated map visible beside an exported Session', () => {
+    const model = new ThreadMapClientModel()
+    model.replace([snapshot()])
+    const root = { id: sid('root'), blank: true }
+    const source = {
+      ids: [sid('root'), sid('a'), sid('exported')],
+      byId: { root, a: { id: sid('a') }, exported: { id: sid('exported'), retainedBy: { mainView: 1 } } },
+    } as unknown as SessionListState
+    const list = model.project(source, true)
+    expect(list.ids).toEqual([sid('root'), sid('exported')])
+    expect(list.byId[sid('root')]).toMatchObject({ blank: false })
+    expect(list.byId[sid('exported')]).toBe(source.byId[sid('exported')])
+    expect(root.blank).toBe(true)
   })
 
   it('aliases alpha.2 main-view retention to the visible root', () => {
@@ -164,5 +197,16 @@ describe('ThreadMap client projection', () => {
     model.update({ ...current })
 
     expect(publications).toBe(1)
+  })
+
+  it('keeps newer graph details when a startup index or stale graph arrives late', () => {
+    const model = new ThreadMapClientModel()
+    const current = snapshot()
+    model.update(current)
+    model.mergeMembershipIndex({ entries: [{ sessionId: sid('root'), rootSessionId: sid('root') }] })
+    model.update({ ...current, members: [], revision: 0 })
+
+    expect(model.rootFor(sid('a1'))).toBe(sid('root'))
+    expect(model.get(sid('a1'))).toBe(current)
   })
 })

@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import { hostname } from 'node:os'
 import { createDefaultCatalog, createDefaultOfficialSource, createDefaultSettings, createEmptyState, SCHEMA_VERSION } from '../core/defaults.mjs'
 import { hydrateManagerState, PortablePathCodec, serializeManagerState } from '../core/portable-paths.mjs'
+import { environmentPorts, supportsDesktopPlugins, validateTarget } from '../core/environment-target.mjs'
 import { assertId, assertPort, exists, nowIso, writeJsonAtomic } from '../core/util.mjs'
 
 export class ManagerStore {
@@ -12,6 +13,7 @@ export class ManagerStore {
     this.stateFile = join(this.dataRoot, 'manager.json')
     this.pathCodec = new PortablePathCodec({ dataRoot: this.dataRoot, workspaceRoot: this.workspaceRoot })
     this.state = undefined
+    this.pendingSave = Promise.resolve()
   }
 
   async load() {
@@ -75,7 +77,13 @@ export class ManagerStore {
       for (const builtIn of builtIns[kind]) {
         const index = this.state.catalog[kind].findIndex(item => item.id === builtIn.id)
         if (index === -1) this.state.catalog[kind].push(builtIn)
-        else this.state.catalog[kind][index] = { ...builtIn, ...this.state.catalog[kind][index], protected: true }
+        else {
+          const existing = this.state.catalog[kind][index]
+          this.state.catalog[kind][index] = { ...builtIn, ...existing, protected: true }
+          if (kind === 'versions' && existing.source.ref === builtIn.source.ref) {
+            this.state.catalog[kind][index].recipes = { ...builtIn.recipes, ...existing.recipes }
+          }
+        }
       }
     }
   }
@@ -89,7 +97,9 @@ export class ManagerStore {
     const portable = serializeManagerState(this.get(), this.pathCodec)
     portable.schemaVersion = SCHEMA_VERSION
     portable.runtimeOrigin = { hostname: hostname(), workspaceRoot: this.workspaceRoot }
-    await writeJsonAtomic(this.stateFile, portable)
+    const save = this.pendingSave.then(() => writeJsonAtomic(this.stateFile, portable))
+    this.pendingSave = save.catch(() => {})
+    await save
   }
 
   environmentRoot(id) {
@@ -176,6 +186,12 @@ export class ManagerStore {
     const pluginIds = [...new Set(input.pluginIds ?? [])]
     this.validateSelection(input.versionId, patchIds, pluginIds)
     const previous = this.get().environments.find(item => item.id === id)
+    if (!previous && (/\.$/.test(id) || /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(id))) {
+      throw new Error(`环境标识 ${id} 不能用作 Windows 目录名`)
+    }
+    if (this.get().environments.some(item => item.id !== id && item.id.replace(/\.+$/, '').toLowerCase() === id.toLowerCase())) {
+      throw new Error(`环境标识 ${id} 与已有实例目录冲突`)
+    }
     if (mode === 'create' && previous) {
       throw new Error(`环境标识 ${id} 已被实例“${previous.name}”使用`)
     }
@@ -188,8 +204,22 @@ export class ManagerStore {
     if (duplicateName) {
       throw new Error(`显示名称“${name}”已被环境 ${duplicateName.id} 使用`)
     }
-    const duplicatePort = this.get().environments.find(item => item.id !== id && item.port === Number(input.port))
-    if (duplicatePort) throw new Error(`端口 ${input.port} 已被环境 ${duplicatePort.name} 使用`)
+    const target = input.target ?? previous?.target ?? 'web'
+    const port = assertPort(input.port)
+    const version = this.findVersion(input.versionId)
+    validateTarget(target, port, version)
+    const ports = environmentPorts({ target, port })
+    for (const item of this.get().environments) {
+      if (item.id === id) continue
+      const conflict = environmentPorts(item).find(candidate => ports.includes(candidate))
+      if (conflict !== undefined) throw new Error(`端口 ${conflict} 已被环境 ${item.name} 使用`)
+    }
+    if (target === 'desktop' && pluginIds.length && !supportsDesktopPlugins(version)) {
+      throw new Error(`${version.name} 未配置 Desktop 插件部署适配器`)
+    }
+    if (previous?.build && (previous.target ?? 'web') !== target) {
+      throw new Error('已构建环境不能原地更换运行类型，请复制为新实例')
+    }
     if (previous?.build && previous.versionId !== input.versionId) {
       throw new Error('已构建环境不能原地切换 DSH 版本；请新建环境以保护原有 Session 数据')
     }
@@ -200,8 +230,9 @@ export class ManagerStore {
       versionId: input.versionId,
       patchIds,
       pluginIds,
-      port: assertPort(input.port),
-      profile: assertId(input.profile || 'web', 'Profile'),
+      target,
+      port,
+      profile: target === 'desktop' ? 'desktop' : assertId(input.profile || 'web', 'Profile'),
       createdAt: previous?.createdAt ?? timestamp,
       updatedAt: timestamp,
       build: previous?.build,

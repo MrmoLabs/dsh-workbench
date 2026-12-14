@@ -77,7 +77,7 @@ function visitEnvironmentPaths(state, codec, method) {
   for (const environment of state.environments ?? []) {
     const build = environment.build
     if (!build) continue
-    for (const key of ['source', 'dshHome', 'store', 'cache', 'temp', 'plugins']) {
+    for (const key of ['source', 'dshHome', 'store', 'cache', 'temp', 'plugins', 'electronUserData']) {
       if (build.isolation?.[key]) build.isolation[key] = codec[method](build.isolation[key])
     }
     for (const key of ['corepack', 'npm', 'pnpmStore']) {

@@ -23,7 +23,7 @@ export function createDefaultCatalog(workspaceRoot) {
         location: 'https://github.com/deepseek-ai/deepseek-harness.git',
         ref: release.commit,
       },
-      recipes: defaultRecipes(),
+      recipes: defaultRecipes(release.version),
       adapterStatus: 'verified',
       adapterSourceVersionId: `dsh-${release.version}`,
       protected: true,
@@ -52,9 +52,27 @@ export function createDefaultCatalog(workspaceRoot) {
   }
 }
 
-function defaultRecipes() {
+function defaultRecipes(version) {
+  const corepack = process.platform === 'win32' ? 'corepack.cmd' : 'corepack'
+  const pnpm = (...args) => ({ file: corepack, args: ['pnpm', ...args] })
   return {
-    prepare: { file: process.platform === 'win32' ? 'corepack.cmd' : 'corepack', args: ['pnpm', 'install', '--frozen-lockfile'] },
+    prepare: pnpm('install', '--frozen-lockfile'),
+    desktopPrepare: [
+      pnpm('install', '--frozen-lockfile'),
+      pnpm('--filter', '@deepseek-ai/dsh-desktop', 'exec', 'install-electron'),
+      pnpm('run', 'build'),
+      pnpm('run', 'build:desktop'),
+    ],
+    desktopStart: pnpm('run', 'start:desktop'),
+    ...(['0.1.6-alpha.2', '0.1.7-alpha.2'].includes(version) ? {
+      desktopHostDynamicPort: true,
+      desktopPluginInit: {
+        file: 'node',
+        args: ['--import', 'tsx/esm', '--input-type=module', '-e',
+          "import { createPluginProfile } from './apps/desktop/src/project-manager.ts'; createPluginProfile(process.argv[1])", '{profileDir}'],
+      },
+      desktopPluginInstall: pnpm('--dir', '{profileDir}', 'install', '--no-frozen-lockfile', '--store-dir', '{storeDir}'),
+    } : {}),
     start: { file: 'node', args: ['--import', 'tsx/esm', 'apps/cli/src/bin.ts', '--profile', '{profile}', '--port', '{port}', '--no-open'] },
     pluginAdd: { file: 'node', args: ['--import', 'tsx/esm', 'apps/cli/src/bin.ts', 'plugin', '--profile', '{profile}', 'add', '--store-dir', '{storeDir}', '-w', '--save-exact', '{pluginSpec}'] },
     pluginRemove: { file: 'node', args: ['--import', 'tsx/esm', 'apps/cli/src/bin.ts', 'plugin', '--profile', '{profile}', 'remove', '--store-dir', '{storeDir}', '-w', '{pluginName}'] },

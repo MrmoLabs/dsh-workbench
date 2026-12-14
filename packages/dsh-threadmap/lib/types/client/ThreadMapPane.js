@@ -1,7 +1,8 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { filterCollapsedThreadMapNodes, flattenThreadMap, getThreadMapNavigationTarget, getThreadMapPath, layoutThreadMapCanvas, } from "./model.js";
 import { styles } from "./styles.js";
+import { indexThreadMapCanvas, threadMapViewportContent } from "./viewport.js";
 const VIEW_MODE_STORAGE_KEY = 'dsh-threadmap.view-mode';
 const MIN_ZOOM = 0.7;
 const MAX_ZOOM = 1.4;
@@ -17,117 +18,43 @@ function readViewMode() {
         return 'focus';
     }
 }
-export function ThreadMapPane({ sessionId, model, load, enable, open, t }) {
+export function ThreadMapPane(props) {
+    const { sessionId, useTabInfo } = props;
+    // The sidebar can retain hidden tab bodies. Give graph reads the lifetime of
+    // the visible tab, rather than the lifetime of the saved tab record.
+    if (!useTabInfo().tab.visible)
+        return null;
+    return _jsx(ThreadMapPaneContent, { ...props, sessionId: sessionId }, sessionId);
+}
+function ThreadMapPaneContent({ sessionId, model, load, replyPreviews, enable, open, ExportAction, t }) {
     const initialSnapshot = model.get(sessionId);
     const subscribe = useCallback((listener) => model.subscribe(listener), [model]);
     const getSnapshot = useCallback(() => model.get(sessionId), [model, sessionId]);
     const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
     const [phase, setPhase] = useState(initialSnapshot === undefined ? 'loading' : 'ready');
-    const [canvasState, setCanvasState] = useState(() => initialSnapshot === undefined
-        ? {
-            viewMode: readViewMode(),
-            collapsed: new Set(),
-            scrollLeft: 0,
-            scrollTop: 0,
-            zoom: 1,
-            viewportInitialized: false,
-        }
-        : model.getCanvasState(initialSnapshot.map.id, readViewMode()));
-    const canvasMapIdRef = useRef(initialSnapshot?.map.id);
-    const nodeRefs = useRef(new Map());
-    const bodyRef = useRef(null);
-    const dragRef = useRef(null);
-    const reload = useCallback(async (force = false) => {
-        const cached = model.get(sessionId);
-        if (cached !== undefined && !force) {
+    const [loadAttempt, setLoadAttempt] = useState(0);
+    useEffect(() => {
+        if (loadAttempt === 0 && model.get(sessionId) !== undefined) {
             setPhase('ready');
             return;
         }
-        if (cached === undefined)
-            setPhase('loading');
-        try {
-            await load(sessionId);
+        const controller = new AbortController();
+        const { signal } = controller;
+        setPhase('loading');
+        void load(sessionId, signal).then(() => {
+            if (signal.aborted)
+                return;
             setPhase('ready');
-        }
-        catch {
-            // A background refresh must not replace a usable graph with an error
-            // or loading screen. Surface failure only when there is no cached map.
-            if (cached === undefined)
-                setPhase('error');
-        }
-    }, [load, model, sessionId]);
-    useEffect(() => { void reload(); }, [reload]);
-    useEffect(() => {
-        if (snapshot === undefined || canvasMapIdRef.current === snapshot.map.id)
-            return;
-        canvasMapIdRef.current = snapshot.map.id;
-        setCanvasState(model.getCanvasState(snapshot.map.id, readViewMode()));
-    }, [model, snapshot]);
-    const persistCanvasState = useCallback((next) => {
-        setCanvasState(next);
-        if (snapshot !== undefined)
-            model.setCanvasState(snapshot.map.id, next);
-    }, [model, snapshot]);
-    const persistViewport = useCallback(() => {
-        const scroller = bodyRef.current;
-        if (snapshot === undefined || scroller === null)
-            return;
-        const current = model.getCanvasState(snapshot.map.id, canvasState.viewMode);
-        model.setCanvasState(snapshot.map.id, {
-            ...current,
-            scrollLeft: scroller.scrollLeft,
-            scrollTop: scroller.scrollTop,
-            viewportInitialized: true,
+        }, () => {
+            if (!signal.aborted)
+                setPhase(model.get(sessionId) === undefined ? 'error' : 'ready');
         });
-    }, [canvasState.viewMode, model, snapshot]);
-    useLayoutEffect(() => {
-        if (phase !== 'ready' || snapshot === undefined)
-            return;
-        const scroller = bodyRef.current;
-        if (scroller === null)
-            return;
-        const saved = model.getCanvasState(snapshot.map.id, canvasState.viewMode);
-        if (saved.viewportInitialized) {
-            scroller.scrollLeft = saved.scrollLeft;
-            scroller.scrollTop = saved.scrollTop;
-            return;
-        }
-        const current = nodeRefs.current.get(sessionId);
-        if (current !== undefined) {
-            scroller.scrollLeft = Math.max(0, current.offsetLeft + current.offsetWidth / 2 - scroller.clientWidth / 2);
-            scroller.scrollTop = Math.max(0, current.offsetTop + current.offsetHeight / 2 - scroller.clientHeight / 2);
-        }
-        model.setCanvasState(snapshot.map.id, {
-            ...saved,
-            scrollLeft: scroller.scrollLeft,
-            scrollTop: scroller.scrollTop,
-            viewportInitialized: true,
-        });
-    }, [canvasState.viewMode, model, phase, sessionId, snapshot]);
-    useEffect(() => () => { persistViewport(); }, [persistViewport]);
-    useEffect(() => {
-        try {
-            window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, canvasState.viewMode);
-        }
-        catch {
-            // A denied storage preference must not make the graph unavailable.
-        }
-    }, [canvasState.viewMode]);
-    useEffect(() => {
-        if (snapshot === undefined)
-            return;
-        const active = new Set(getThreadMapPath(snapshot, sessionId));
-        const nextCollapsed = new Set([...canvasState.collapsed].filter(id => !active.has(id)));
-        if (nextCollapsed.size !== canvasState.collapsed.size) {
-            persistCanvasState({ ...canvasState, collapsed: nextCollapsed });
-        }
-    }, [sessionId, snapshot?.revision]);
+        return () => { controller.abort(); };
+    }, [load, loadAttempt, model, sessionId]);
     const onEnable = async () => {
         setPhase('loading');
         try {
-            const value = await enable(sessionId);
-            canvasMapIdRef.current = value.snapshot.map.id;
-            setCanvasState(model.getCanvasState(value.snapshot.map.id, readViewMode()));
+            await enable(sessionId);
             setPhase('ready');
         }
         catch {
@@ -137,24 +64,130 @@ export function ThreadMapPane({ sessionId, model, load, enable, open, t }) {
     if (phase === 'loading')
         return _jsx("div", { style: styles.status, children: t('loading') });
     if (phase === 'error') {
-        return _jsxs("div", { style: styles.status, children: [_jsx("p", { children: t('unavailable') }), _jsx("button", { style: styles.button, onClick: () => { void reload(true); }, children: t('retry') })] });
+        return _jsxs("div", { style: styles.status, children: [_jsx("p", { children: t('unavailable') }), _jsx("button", { style: styles.button, onClick: () => { setLoadAttempt(attempt => attempt + 1); }, children: t('retry') })] });
     }
     if (snapshot === undefined) {
         return (_jsxs("div", { style: styles.status, children: [_jsx("strong", { children: t('empty.title') }), _jsx("p", { children: t('empty.description') }), _jsx("button", { style: styles.button, onClick: () => { void onEnable(); }, children: t('enable') })] }));
     }
-    const nodes = flattenThreadMap(snapshot);
-    const activePath = new Set(getThreadMapPath(snapshot, sessionId));
-    const visibleNodes = filterCollapsedThreadMapNodes(nodes, canvasState.collapsed);
-    const canvasLayout = layoutThreadMapCanvas(visibleNodes, canvasState.viewMode === 'compact');
-    const canvasNodes = new Map(canvasLayout.nodes.map(node => [node.sessionId, node]));
+    return _jsx(ThreadMapCanvas, { sessionId, snapshot, model, open, replyPreviews, ExportAction, t }, snapshot.map.id);
+}
+function ThreadMapCanvas({ sessionId, snapshot, model, open, replyPreviews, ExportAction, t }) {
+    const mapId = snapshot.map.id;
+    const nodes = useMemo(() => flattenThreadMap(snapshot), [snapshot]);
+    const activePath = useMemo(() => new Set(getThreadMapPath(snapshot, sessionId)), [sessionId, snapshot]);
+    const [canvasState, setCanvasState] = useState(() => {
+        const saved = model.getCanvasState(mapId, readViewMode());
+        return { ...saved, collapsed: new Set([...saved.collapsed].filter(id => !activePath.has(id))) };
+    });
+    const [viewport, setViewport] = useState();
+    const [previewTarget, setPreviewTarget] = useState();
+    const previewId = useId();
+    const nodeRefs = useRef(new Map());
+    const pendingFocus = useRef(undefined);
+    const lastZoom = useRef(canvasState.zoom);
+    const bodyRef = useRef(null);
+    const frame = useRef(undefined);
+    const dragRef = useRef(null);
+    const visibleNodes = useMemo(() => filterCollapsedThreadMapNodes(nodes, canvasState.collapsed), [nodes, canvasState.collapsed]);
+    const compact = canvasState.viewMode === 'compact';
+    const canvasLayout = useMemo(() => layoutThreadMapCanvas(visibleNodes, compact), [visibleNodes, compact]);
+    const canvasIndex = useMemo(() => indexThreadMapCanvas(canvasLayout), [canvasLayout]);
+    const drawn = useMemo(() => threadMapViewportContent(canvasIndex, viewport), [canvasIndex, viewport]);
+    const activePreview = previewTarget !== undefined && drawn.nodes.some(node => node.sessionId === previewTarget.sessionId)
+        ? previewTarget : undefined;
     const activeLabel = nodes.find(node => node.sessionId === sessionId)?.question ?? t('root.label');
-    const childCounts = new Map();
-    for (const node of nodes) {
-        if (node.parentSessionId === undefined)
-            continue;
-        childCounts.set(node.parentSessionId, (childCounts.get(node.parentSessionId) ?? 0) + 1);
-    }
+    const parents = useMemo(() => new Set(nodes.map(node => node.parentSessionId)), [nodes]);
+    const persistCanvasState = (next) => {
+        setCanvasState(next);
+        const current = model.getCanvasState(mapId, next.viewMode);
+        model.setCanvasState(mapId, { ...current, viewMode: next.viewMode, zoom: next.zoom, collapsed: next.collapsed });
+    };
+    const persistViewport = useCallback(() => {
+        const scroller = bodyRef.current;
+        if (scroller === null || scroller.clientWidth === 0 || scroller.clientHeight === 0)
+            return;
+        const current = model.getCanvasState(mapId, canvasState.viewMode);
+        model.setCanvasState(mapId, { ...current, scrollLeft: scroller.scrollLeft, scrollTop: scroller.scrollTop, viewportInitialized: true });
+    }, [canvasState.viewMode, mapId, model]);
+    const measureViewport = useCallback(() => {
+        const scroller = bodyRef.current;
+        if (scroller === null || scroller.clientWidth === 0 || scroller.clientHeight === 0)
+            return;
+        const zoom = canvasState.zoom;
+        const next = {
+            left: scroller.scrollLeft / zoom,
+            top: scroller.scrollTop / zoom,
+            right: (scroller.scrollLeft + scroller.clientWidth) / zoom,
+            bottom: (scroller.scrollTop + scroller.clientHeight) / zoom,
+        };
+        setViewport(current => current?.left === next.left && current.top === next.top
+            && current.right === next.right && current.bottom === next.bottom ? current : next);
+    }, [canvasState.zoom]);
+    const scheduleViewport = useCallback(() => {
+        if (frame.current !== undefined)
+            return;
+        frame.current = requestAnimationFrame(() => {
+            frame.current = undefined;
+            measureViewport();
+        });
+    }, [measureViewport]);
+    useLayoutEffect(() => {
+        const scroller = bodyRef.current;
+        if (scroller === null)
+            return;
+        const saved = model.getCanvasState(mapId, canvasState.viewMode);
+        const zoom = canvasState.zoom;
+        if (saved.viewportInitialized) {
+            const factor = zoom / lastZoom.current;
+            scroller.scrollLeft = (saved.scrollLeft + scroller.clientWidth / 2) * factor - scroller.clientWidth / 2;
+            scroller.scrollTop = (saved.scrollTop + scroller.clientHeight / 2) * factor - scroller.clientHeight / 2;
+        }
+        else {
+            const current = canvasIndex.nodesById.get(sessionId);
+            if (current !== undefined) {
+                scroller.scrollLeft = (current.x + current.width / 2) * zoom - scroller.clientWidth / 2;
+                scroller.scrollTop = (current.y + current.height / 2) * zoom - scroller.clientHeight / 2;
+            }
+        }
+        lastZoom.current = zoom;
+        persistViewport();
+        measureViewport();
+        const resize = new ResizeObserver(scheduleViewport);
+        resize.observe(scroller);
+        return () => {
+            resize.disconnect();
+            if (frame.current !== undefined)
+                cancelAnimationFrame(frame.current);
+            frame.current = undefined;
+        };
+    }, [canvasIndex, canvasState.viewMode, canvasState.zoom, mapId, measureViewport, model, persistViewport, scheduleViewport, sessionId]);
+    useLayoutEffect(() => {
+        const target = pendingFocus.current;
+        if (target === undefined)
+            return;
+        const button = nodeRefs.current.get(target);
+        if (button === undefined)
+            return;
+        pendingFocus.current = undefined;
+        button.focus({ preventScroll: true });
+    }, [drawn.nodes]);
+    useLayoutEffect(() => {
+        if (activePreview === undefined && previewTarget !== undefined)
+            setPreviewTarget(undefined);
+    }, [activePreview, previewTarget]);
+    useEffect(() => {
+        try {
+            window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, canvasState.viewMode);
+        }
+        catch { /* Optional preference. */ }
+    }, [canvasState.viewMode]);
     const onNodeKeyDown = (event, nodeSessionId) => {
+        if (event.key === 'Escape' && previewTarget !== undefined) {
+            event.preventDefault();
+            event.stopPropagation();
+            setPreviewTarget(undefined);
+            return;
+        }
         const direction = event.key === 'ArrowUp'
             ? 'parent'
             : event.key === 'ArrowDown'
@@ -170,7 +203,23 @@ export function ThreadMapPane({ sessionId, model, load, enable, open, t }) {
         if (target === undefined)
             return;
         event.preventDefault();
-        nodeRefs.current.get(target)?.focus();
+        const button = nodeRefs.current.get(target);
+        if (button !== undefined) {
+            button.focus();
+            return;
+        }
+        const node = canvasIndex.nodesById.get(target);
+        const scroller = bodyRef.current;
+        if (node === undefined || scroller === null)
+            return;
+        pendingFocus.current = target;
+        scroller.scrollLeft = (node.x + node.width / 2) * canvasState.zoom - scroller.clientWidth / 2;
+        scroller.scrollTop = (node.y + node.height / 2) * canvasState.zoom - scroller.clientHeight / 2;
+        persistViewport();
+        measureViewport();
+    };
+    const dismissPreview = (anchor, trigger) => {
+        setPreviewTarget(current => current?.anchor === anchor && current.trigger === trigger ? undefined : current);
     };
     const onCanvasPointerDown = (event) => {
         if (event.button !== 0 || event.target.closest('button') !== null)
@@ -205,23 +254,13 @@ export function ThreadMapPane({ sessionId, model, load, enable, open, t }) {
             event.currentTarget.releasePointerCapture(event.pointerId);
         }
     };
-    return (_jsxs("section", { style: styles.root, "aria-label": t('type.label'), children: [_jsxs("header", { style: styles.header, children: [_jsxs("div", { style: styles.headerSummary, children: [_jsx("strong", { style: styles.headerTitle, children: t('type.label') }), _jsx("span", { style: styles.headerMeta, children: t('summary.position', { count: nodes.length, depth: activePath.size }) })] }), _jsx("div", { style: styles.viewSwitch, role: "group", "aria-label": t('view.label'), children: ['focus', 'tree', 'compact'].map(mode => (_jsx("button", { type: "button", "aria-pressed": canvasState.viewMode === mode, style: { ...styles.viewButton, ...(canvasState.viewMode === mode ? styles.activeViewButton : {}) }, onClick: () => { persistCanvasState({ ...canvasState, viewMode: mode }); }, children: t(`view.${mode}`) }, mode))) }), _jsxs("div", { style: styles.zoomSwitch, role: "group", "aria-label": t('zoom.label'), children: [_jsx("button", { type: "button", style: styles.zoomButton, "aria-label": t('zoom.out'), disabled: canvasState.zoom <= MIN_ZOOM, onClick: () => { persistCanvasState({ ...canvasState, zoom: Math.max(MIN_ZOOM, canvasState.zoom - ZOOM_STEP) }); }, children: "\u2212" }), _jsxs("button", { type: "button", style: styles.zoomValue, "aria-label": t('zoom.reset'), onClick: () => { persistCanvasState({ ...canvasState, zoom: 1 }); }, children: [Math.round(canvasState.zoom * 100), "%"] }), _jsx("button", { type: "button", style: styles.zoomButton, "aria-label": t('zoom.in'), disabled: canvasState.zoom >= MAX_ZOOM, onClick: () => { persistCanvasState({ ...canvasState, zoom: Math.min(MAX_ZOOM, canvasState.zoom + ZOOM_STEP) }); }, children: "+" })] }), _jsxs("div", { style: styles.contextNotice, role: "note", children: [t('context.inheritance', { depth: activePath.size }), " ", t('canvas.hint')] })] }), _jsx("div", { ref: bodyRef, style: styles.body, onScroll: persistViewport, children: _jsx("div", { style: { width: canvasLayout.width * canvasState.zoom, height: canvasLayout.height * canvasState.zoom }, children: _jsxs("div", { style: { ...styles.canvas, width: canvasLayout.width, height: canvasLayout.height, transform: `scale(${canvasState.zoom})` }, role: "tree", "aria-label": t('type.label'), onPointerDown: onCanvasPointerDown, onPointerMove: onCanvasPointerMove, onPointerUp: finishCanvasDrag, onPointerCancel: finishCanvasDrag, children: [_jsx("svg", { "aria-hidden": "true", width: canvasLayout.width, height: canvasLayout.height, style: styles.canvasSvg, children: canvasLayout.nodes.map(node => {
-                                    if (node.parentSessionId === undefined)
-                                        return null;
-                                    const parent = canvasNodes.get(node.parentSessionId);
-                                    if (parent === undefined)
-                                        return null;
-                                    const x1 = parent.x + parent.width / 2;
-                                    const y1 = parent.y + parent.height;
-                                    const x2 = node.x + node.width / 2;
-                                    const y2 = node.y;
-                                    const bend = Math.max(24, (y2 - y1) * 0.5);
-                                    const active = activePath.has(node.sessionId) && activePath.has(parent.sessionId);
-                                    return (_jsx("path", { d: `M ${x1} ${y1} C ${x1} ${y1 + bend}, ${x2} ${y2 - bend}, ${x2} ${y2}`, style: { ...styles.edge, ...(active ? styles.activeEdge : {}) } }, `${parent.sessionId}:${node.sessionId}`));
-                                }) }), canvasLayout.nodes.map(node => {
+    return (_jsxs("section", { style: styles.root, "aria-label": t('type.label'), children: [_jsxs("header", { style: styles.header, children: [_jsxs("div", { style: styles.headerSummary, children: [_jsx("strong", { style: styles.headerTitle, children: t('type.label') }), _jsx("span", { style: styles.headerMeta, children: t('summary.position', { count: nodes.length, depth: activePath.size }) })] }), ExportAction !== undefined && _jsx(ExportAction, { sessionId: sessionId }, sessionId), _jsx("div", { style: styles.viewSwitch, role: "group", "aria-label": t('view.label'), children: ['focus', 'tree', 'compact'].map(mode => (_jsx("button", { type: "button", "aria-pressed": canvasState.viewMode === mode, style: { ...styles.viewButton, ...(canvasState.viewMode === mode ? styles.activeViewButton : {}) }, onClick: () => { persistCanvasState({ ...canvasState, viewMode: mode }); }, children: t(`view.${mode}`) }, mode))) }), _jsxs("div", { style: styles.zoomSwitch, role: "group", "aria-label": t('zoom.label'), children: [_jsx("button", { type: "button", style: styles.zoomButton, "aria-label": t('zoom.out'), disabled: canvasState.zoom <= MIN_ZOOM, onClick: () => { persistCanvasState({ ...canvasState, zoom: Math.max(MIN_ZOOM, canvasState.zoom - ZOOM_STEP) }); }, children: "\u2212" }), _jsxs("button", { type: "button", style: styles.zoomValue, "aria-label": t('zoom.reset'), onClick: () => { persistCanvasState({ ...canvasState, zoom: 1 }); }, children: [Math.round(canvasState.zoom * 100), "%"] }), _jsx("button", { type: "button", style: styles.zoomButton, "aria-label": t('zoom.in'), disabled: canvasState.zoom >= MAX_ZOOM, onClick: () => { persistCanvasState({ ...canvasState, zoom: Math.min(MAX_ZOOM, canvasState.zoom + ZOOM_STEP) }); }, children: "+" })] }), _jsxs("div", { style: styles.contextNotice, role: "note", children: [t('context.inheritance', { depth: activePath.size }), " ", t('canvas.hint')] })] }), _jsx("div", { ref: bodyRef, style: styles.body, onScroll: () => { persistViewport(); scheduleViewport(); }, children: _jsx("div", { style: { width: canvasLayout.width * canvasState.zoom, height: canvasLayout.height * canvasState.zoom, overflow: 'clip' }, children: _jsxs("div", { style: { ...styles.canvas, width: canvasLayout.width, height: canvasLayout.height, transform: `scale(${canvasState.zoom})` }, role: "tree", "aria-label": t('type.label'), onPointerDown: onCanvasPointerDown, onPointerMove: onCanvasPointerMove, onPointerUp: finishCanvasDrag, onPointerCancel: finishCanvasDrag, children: [viewport !== undefined && _jsx("svg", { "aria-hidden": "true", width: viewport.right - viewport.left, height: viewport.bottom - viewport.top, viewBox: `${viewport.left} ${viewport.top} ${viewport.right - viewport.left} ${viewport.bottom - viewport.top}`, style: { ...styles.canvasSvg, inset: 'auto', left: viewport.left, top: viewport.top, overflow: 'hidden' }, children: drawn.edges.map(({ from, to, x1, y1, x2, y2, bend }) => {
+                                    const active = activePath.has(to.sessionId) && activePath.has(from.sessionId);
+                                    return (_jsx("path", { d: `M ${x1} ${y1} C ${x1} ${y1 + bend}, ${x2} ${y2 - bend}, ${x2} ${y2}`, style: { ...styles.edge, ...(active ? styles.activeEdge : {}) } }, to.sessionId));
+                                }) }), drawn.nodes.map(node => {
                                 const current = node.sessionId === sessionId;
                                 const onActivePath = activePath.has(node.sessionId);
-                                const hasChildren = (childCounts.get(node.sessionId) ?? 0) > 0;
+                                const hasChildren = parents.has(node.sessionId);
                                 const branchCollapsed = canvasState.collapsed.has(node.sessionId);
                                 const label = node.question ?? t('root.label');
                                 return (_jsxs("div", { role: "none", style: {
@@ -235,7 +274,7 @@ export function ThreadMapPane({ sessionId, model, load, enable, open, t }) {
                                                     nodeRefs.current.delete(node.sessionId);
                                                 else
                                                     nodeRefs.current.set(node.sessionId, element);
-                                            }, type: "button", role: "treeitem", "aria-current": current ? 'step' : undefined, "aria-level": node.depth + 1, "aria-label": current ? `${label}，${t('current.label')}` : label, title: label, style: {
+                                            }, type: "button", role: "treeitem", "aria-current": current ? 'step' : undefined, "aria-level": node.depth + 1, "aria-label": current ? `${label}，${t('current.label')}` : label, "aria-describedby": activePreview?.sessionId === node.sessionId ? previewId : undefined, style: {
                                                 ...styles.node,
                                                 ...(hasChildren ? styles.nodeWithAction : {}),
                                                 ...(canvasState.viewMode === 'compact' ? styles.compactNode : {}),
@@ -243,7 +282,14 @@ export function ThreadMapPane({ sessionId, model, load, enable, open, t }) {
                                                 ...(canvasState.viewMode === 'focus' && !onActivePath ? styles.offPathNode : {}),
                                                 ...(node.depth === 0 ? styles.rootNode : {}),
                                                 ...(current ? styles.currentNode : {}),
-                                            }, onClick: () => { persistViewport(); void open(node.sessionId); }, onKeyDown: event => { onNodeKeyDown(event, node.sessionId); }, children: _jsx("span", { style: { ...styles.nodeText, ...(canvasState.viewMode === 'compact' ? styles.compactNodeText : {}) }, children: label }) }), hasChildren && (!onActivePath || current) && (_jsx("button", { type: "button", "aria-label": t(branchCollapsed ? 'branch.expand' : 'branch.collapse', { question: label }), "aria-expanded": !branchCollapsed, style: { ...styles.branchButton, ...(canvasState.viewMode === 'compact' ? styles.compactBranchButton : {}) }, onClick: () => {
+                                            }, onPointerEnter: event => {
+                                                if (event.pointerType !== 'touch')
+                                                    setPreviewTarget({ sessionId: node.sessionId, anchor: event.currentTarget, trigger: 'pointer' });
+                                            }, onPointerLeave: event => { dismissPreview(event.currentTarget, 'pointer'); }, onFocus: event => {
+                                                if (event.currentTarget.matches(':focus-visible')) {
+                                                    setPreviewTarget({ sessionId: node.sessionId, anchor: event.currentTarget, trigger: 'keyboard' });
+                                                }
+                                            }, onBlur: event => { dismissPreview(event.currentTarget, 'keyboard'); }, onClick: () => { setPreviewTarget(undefined); persistViewport(); void open(node.sessionId); }, onKeyDown: event => { onNodeKeyDown(event, node.sessionId); }, children: _jsx("span", { style: { ...styles.nodeText, ...(canvasState.viewMode === 'compact' ? styles.compactNodeText : {}) }, children: label }) }), hasChildren && (!onActivePath || current) && (_jsx("button", { type: "button", "aria-label": t(branchCollapsed ? 'branch.expand' : 'branch.collapse', { question: label }), "aria-expanded": !branchCollapsed, style: { ...styles.branchButton, ...(canvasState.viewMode === 'compact' ? styles.compactBranchButton : {}) }, onClick: () => {
                                                 const next = new Set(canvasState.collapsed);
                                                 if (next.has(node.sessionId))
                                                     next.delete(node.sessionId);
@@ -251,6 +297,49 @@ export function ThreadMapPane({ sessionId, model, load, enable, open, t }) {
                                                     next.add(node.sessionId);
                                                 persistCanvasState({ ...canvasState, collapsed: next });
                                             }, children: branchCollapsed ? '+' : '−' }))] }, node.sessionId));
-                            })] }) }) }), _jsx("span", { style: styles.visuallyHidden, "aria-live": "polite", children: t('current.announcement', { question: activeLabel }) })] }));
+                            })] }) }) }), activePreview !== undefined && _jsx(NodeReplyPreview, { target: activePreview, id: previewId, previews: replyPreviews, viewport: viewport, t: t }, activePreview.sessionId), _jsx("span", { style: styles.visuallyHidden, "aria-live": "polite", children: t('current.announcement', { question: activeLabel }) })] }));
+}
+function NodeReplyPreview({ target, id, previews, viewport, t }) {
+    const { anchor, sessionId } = target;
+    const ref = useRef(null);
+    const [position, setPosition] = useState({ visibility: 'hidden' });
+    const getRevision = useCallback(() => previews.revision(sessionId), [previews, sessionId]);
+    const revision = useSyncExternalStore(previews.subscribe, getRevision, getRevision);
+    const [result, setResult] = useState();
+    useLayoutEffect(() => {
+        const panel = ref.current?.parentElement?.getBoundingClientRect();
+        if (panel === undefined)
+            return;
+        const node = anchor.getBoundingClientRect();
+        const width = Math.min(300, panel.width - 16);
+        const left = Math.max(8, Math.min(node.left - panel.left, panel.width - width - 8));
+        const placement = panel.bottom - node.bottom >= 140 || node.top - panel.top < 140
+            ? { top: node.bottom - panel.top + 8 } : { bottom: panel.bottom - node.top + 8 };
+        setPosition({ width, left, ...placement });
+    }, [anchor, viewport]);
+    useEffect(() => {
+        const controller = new AbortController();
+        const { signal } = controller;
+        const read = () => {
+            void previews.load(sessionId, signal).then(text => {
+                if (!signal.aborted)
+                    setResult({ revision, reply: { text } });
+            }, () => {
+                if (!signal.aborted)
+                    setResult({ revision });
+            });
+        };
+        if (previews.get(sessionId) !== undefined) {
+            read();
+            return () => { controller.abort(); };
+        }
+        const timer = window.setTimeout(read, 180);
+        return () => { window.clearTimeout(timer); controller.abort(); };
+    }, [previews, revision, sessionId]);
+    const current = result?.revision === revision ? result : undefined;
+    const reply = previews.get(sessionId) ?? current?.reply;
+    const text = reply !== undefined ? reply.text ?? t('preview.empty')
+        : current === undefined ? t('preview.loading') : t('preview.unavailable');
+    return _jsx("div", { ref: ref, id: id, role: "tooltip", "aria-live": "polite", style: { ...styles.replyPreview, ...position }, children: text });
 }
 //# sourceMappingURL=ThreadMapPane.js.map

@@ -1,5 +1,5 @@
 export const styles = {
-    root: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, color: 'var(--dsw-alias-label-primary, var(--color-text, inherit))' },
+    root: { position: 'relative', display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, color: 'var(--dsw-alias-label-primary, var(--color-text, inherit))' },
     header: { position: 'relative', zIndex: 3, display: 'flex', flexDirection: 'column', gap: 9, padding: '10px 12px', borderBottom: '0.5px solid var(--dsw-alias-border-l4, color-mix(in srgb, currentColor 18%, transparent))', background: 'var(--dsw-alias-bg-base, Canvas)' },
     headerSummary: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 28 },
     headerTitle: { fontSize: 14, fontWeight: 650, lineHeight: 1.4 },
@@ -22,6 +22,7 @@ export const styles = {
     compactNode: { borderRadius: 18, padding: '7px 11px 7px 13px' },
     nodeText: { display: '-webkit-box', overflow: 'hidden', fontSize: 12, fontWeight: 500, lineHeight: 1.35, whiteSpace: 'normal', overflowWrap: 'anywhere', WebkitBoxOrient: 'vertical', WebkitLineClamp: 3 },
     compactNodeText: { fontSize: 11, WebkitLineClamp: 2 },
+    replyPreview: { position: 'absolute', zIndex: 4, boxSizing: 'border-box', padding: '9px 11px', borderRadius: 9, border: '1px solid var(--dsw-alias-border-l3, color-mix(in srgb, currentColor 26%, transparent))', color: 'var(--dsw-alias-label-primary, CanvasText)', background: 'var(--dsw-alias-bg-base, Canvas)', boxShadow: '0 4px 16px color-mix(in srgb, currentColor 12%, transparent)', fontSize: 12, lineHeight: 1.45, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', pointerEvents: 'none' },
     pathNode: { borderColor: 'color-mix(in srgb, var(--dsw-alias-brand-primary, currentColor) 58%, var(--dsw-alias-border-l3, transparent))' },
     offPathNode: { opacity: 0.48, filter: 'saturate(0.72)' },
     currentNode: { color: 'var(--dsw-alias-label-primary, inherit)', background: 'color-mix(in srgb, var(--dsw-alias-brand-primary, currentColor) 12%, var(--dsw-alias-bg-base, Canvas))', borderColor: 'var(--dsw-alias-brand-primary, currentColor)', boxShadow: '0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary, currentColor) 16%, transparent), 0 5px 16px color-mix(in srgb, currentColor 12%, transparent)' },

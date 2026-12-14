@@ -14,34 +14,20 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {
   ThreadMapEnableValue,
   ThreadMapEnableRequest,
-  ThreadMapForkRequest,
-  ThreadMapForkValue,
   ThreadMapGetRequest,
-  ThreadMapListValue,
   ThreadMapSnapshot,
 } from '../types.ts'
-import { missingCompatibilityServices } from './compat.ts'
+import { missingCompatibilityServices, type SessionPresentation, type SubmitTargets } from './compat.ts'
 import { THREAD_MAP_ID, THREAD_MAP_KIND, threadMapDefinition } from './definition.ts'
 import { en, zh } from './locales.ts'
 import { selectedSessionId, ThreadMapClientModel } from './model.ts'
 import { ThreadMapPane } from './ThreadMapPane.tsx'
 import { ThreadMapTitle } from './ThreadMapTitle.tsx'
-
-interface ThreadMapRemoteNamespace {
-  enable(request: ThreadMapEnableRequest): Promise<RemoteResult<ThreadMapEnableValue>>
-  get(request: ThreadMapGetRequest): Promise<RemoteResult<ThreadMapSnapshot | undefined>>
-  list(): Promise<RemoteResult<ThreadMapListValue>>
-  fork(request: ThreadMapForkRequest): Promise<RemoteResult<ThreadMapForkValue>>
-}
+import { registerQuoteBranch } from './quote-branch.ts'
+import { ReplyPreviewCache } from './reply-preview-cache.ts'
 
 interface WarmableSession {
   open?: () => Promise<void>
-}
-
-declare module '@deepseek-ai/dsh-typert-protocol' {
-  interface TypertRemoteNamespaceMap {
-    threadMap: ThreadMapRemoteNamespace
-  }
 }
 
 const NS = 'threadMap'
@@ -49,7 +35,7 @@ const EXPORT_RENDER_MODE_ATTRIBUTE = 'data-dsh-threadmap-export-open'
 const NAVIGATION_MOTION_ATTRIBUTE = 'data-dsh-threadmap-navigation'
 export const inject = [
   'slots', 'locale', 'remote', 'sessions', 'sidebarRight', 'sidebarRightTabs',
-  'conversationSubmitTargets', 'uiWorkspace', 'workspaceSessionPresentation',
+  'conversationSubmitTargets', 'uiConversation', 'uiWorkspace', 'workspaceSessionPresentation',
 ]
 
 function valueOf<T>(result: RemoteResult<T>): T {
@@ -64,7 +50,15 @@ function registerUi(ctx: Context): void {
   const sessions = ctx.get('sessions') as ISessions
   const remote = (ctx.remote as ClientRemote).threadMap
   const model = new ThreadMapClientModel()
+  const presentation = ctx.get('workspaceSessionPresentation') as SessionPresentation
+  const submitTargets = ctx.get('conversationSubmitTargets') as SubmitTargets
+  const usesModernHost = presentation.invalidate !== undefined
   const exportedSessions = new Set<SessionId>()
+  const unacceptedBranches = new Map<SessionId, {
+    readonly text: string
+    readonly atSeq: number | undefined
+    readonly child: SessionId
+  }>()
   const navigationTimers = new Set<ReturnType<typeof setTimeout>>()
   let navigationMotionTimer: ReturnType<typeof setTimeout> | undefined
   let navigationRevision = 0
@@ -140,7 +134,9 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
     // host retains this open and applies it synchronously when that store is
     // minted. The target's first painted frame is therefore already expanded;
     // there is no collapsed frame to flash before the old retry loop catches up.
-    ctx.sidebarRight.prepareTabIn(sessionId, THREAD_MAP_KIND)
+    if ('prepareTabIn' in ctx.sidebarRight && typeof ctx.sidebarRight.prepareTabIn === 'function') {
+      ctx.sidebarRight.prepareTabIn(sessionId, THREAD_MAP_KIND)
+    }
 
     if (!alreadyCurrent) {
       // DSH normally selects a Session before its history window is ready,
@@ -154,16 +150,54 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
       suppressNavigationMotion()
       React.startTransition(() => { ctx.uiWorkspace.openSession(sessionId) })
     }
+    if (usesModernHost) {
+      // Let the official tab seat adopt the newly selected Session first.
+      const reveal = (frames: number): void => {
+        if (revision !== navigationRevision) return
+        if (selectedSessionId(sessions.list.getSnapshot()) === sessionId) {
+          try {
+            ctx.sidebarRight.openTab(THREAD_MAP_KIND)
+            return
+          } catch (error) {
+            if (frames === 0) {
+              console.warn('ThreadMap could not open its tab', error)
+              return
+            }
+          }
+        }
+        if (frames === 0) return
+        const timer = setTimeout(() => {
+          navigationTimers.delete(timer)
+          reveal(frames - 1)
+        }, 16)
+        navigationTimers.add(timer)
+      }
+      reveal(30)
+    }
   }
   ctx.effect(() => () => {
     for (const timer of navigationTimers) clearTimeout(timer)
     navigationTimers.clear()
   }, 'thread-map: navigation timers')
-  const load = async (sessionId: ThreadMapGetRequest['sessionId']): Promise<ThreadMapSnapshot | undefined> => {
-    const snapshot = valueOf(await remote.get({ sessionId }))
+  const load = async (sessionId: ThreadMapGetRequest['sessionId'], signal?: AbortSignal): Promise<ThreadMapSnapshot | undefined> => {
+    signal?.throwIfAborted()
+    let snapshot: ThreadMapSnapshot | undefined
+    if (signal === undefined) {
+      snapshot = valueOf(await remote.get({ sessionId }))
+    } else {
+      for await (const item of remote.readGraph({ sessionId }, signal)) snapshot = item.snapshot
+    }
+    signal?.throwIfAborted()
     if (snapshot !== undefined) model.update(snapshot)
     return snapshot
   }
+  const replyPreviews = new ReplyPreviewCache(sessions.list, async (sessionId, signal) => {
+    let excerpt: string | undefined
+    for await (const item of remote.readReplyPreview({ sessionId }, signal)) excerpt = item.excerpt
+    signal.throwIfAborted()
+    return excerpt
+  })
+  ctx.effect(() => replyPreviews.subscribe(() => replyPreviews.prune()), 'thread-map: reply preview cache')
   const enable = async (rootSessionId: ThreadMapEnableRequest['rootSessionId']): Promise<ThreadMapEnableValue> => {
     const value = valueOf(await remote.enable({ rootSessionId }))
     model.update(value.snapshot)
@@ -172,40 +206,77 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
 
   const t = ctx.locale.bind(NS)
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'thread-map: dictionaries')
+  if (submitTargets.supportsQuoteFork === true) {
+    registerQuoteBranch(ctx, t, id => model.rootFor(id) !== undefined)
+  }
   ctx.effect(() => ctx.sidebarRightTabs.register(threadMapDefinition(t)), 'thread-map: tab type')
-  ctx.effect(() => ctx.workspaceSessionPresentation.register(
+  ctx.effect(() => presentation.register(
     THREAD_MAP_ID,
-    list => model.project(list),
+    list => model.project(list, usesModernHost),
   ), 'thread-map: workspace projection')
+  if (usesModernHost) {
+    ctx.effect(() => model.subscribe(() => presentation.invalidate?.()), 'thread-map: projection updates')
+  }
 
-  void remote.list().then(async result => {
-    if (!result.ok) return
-    model.replace(result.value.maps)
-    await sessions.refresh()
-  })
+  const indexReady = (async (): Promise<void> => {
+    try {
+      model.mergeMembershipIndex(valueOf(await remote.membershipIndex()))
+      if (!usesModernHost) await sessions.refresh()
+    } catch (error) {
+      console.warn('ThreadMap could not load the membership index', error)
+    }
+  })()
 
-  ctx.effect(() => ctx.conversationSubmitTargets.register(THREAD_MAP_ID, async (request) => {
-    if (request.mode === 'steer') return undefined
-    const snapshot = model.get(request.sourceSessionId) ?? await load(request.sourceSessionId)
-    if (snapshot === undefined) return undefined
+  ctx.effect(() => submitTargets.register(THREAD_MAP_ID, async (request) => {
+    const sources = new Set(request.quotes?.flatMap(({ summary }) => summary?.forkSource?.sessionId === request.sourceSessionId
+      ? [summary.forkSource.atSeq] : []))
+    if (sources.size > 1) throw new Error(t('branch.quote.conflict'))
+    const atSeq = [...sources][0]
+    if (request.mode === 'steer' && atSeq === undefined) return undefined
+    if (model.rootFor(request.sourceSessionId) === undefined) await indexReady
+    // Another window may have added a membership after the startup index arrived.
+    const root = model.rootFor(request.sourceSessionId) ?? (await load(request.sourceSessionId))?.map.rootSessionId
+    if (root === undefined) return undefined
     const binding = sessions.binding(request.sourceSessionId)
-    if (binding?.session.getSnapshot().blank === true
-      && request.sourceSessionId !== snapshot.map.rootSessionId) return undefined
-    const forked = valueOf(await remote.fork({
-      parentSessionId: request.sourceSessionId,
-      question: request.text,
-    }))
-    model.update(forked.snapshot)
+    if (atSeq === undefined && binding?.session.getSnapshot().blank === true
+      && request.sourceSessionId !== root) return undefined
+    const previous = unacceptedBranches.get(request.sourceSessionId)
+    let pending = previous?.text === request.text && previous.atSeq === atSeq ? previous : undefined
+    if (pending === undefined) {
+      const forked = valueOf(await remote.fork({
+        parentSessionId: request.sourceSessionId,
+        question: request.text,
+        ...(atSeq === undefined ? {} : { atSeq }),
+      }))
+      pending = { text: request.text, atSeq, child: forked.childSessionId }
+      if (request.afterAccepted !== undefined) unacceptedBranches.set(request.sourceSessionId, pending)
+      model.update(forked.snapshot)
+    }
+    const child = pending.child
     await sessions.refresh()
-    void openThreadMapSession(forked.childSessionId)
-    return forked.childSessionId
+    const openTarget = (): void => {
+      if (unacceptedBranches.get(request.sourceSessionId) === pending) unacceptedBranches.delete(request.sourceSessionId)
+      if (selectedSessionId(sessions.list.getSnapshot()) === request.sourceSessionId) {
+        void openThreadMapSession(child).catch(error => {
+          console.warn('ThreadMap could not open the new branch', error)
+        })
+      }
+    }
+    if (request.afterAccepted !== undefined) {
+      request.afterAccepted(openTarget)
+    } else {
+      openTarget()
+    }
+    return child
   }), 'thread-map: submit target')
 
   const paneInjected = () => ({
     model,
     load,
+    replyPreviews,
     enable,
     open: (sessionId: string) => openThreadMapSession(sessionId as never),
+    ...(usesModernHost ? { ExportAction: ExportFromPane } : {}),
   })
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
     { name: 'sidebar.right.pane.tab', key: THREAD_MAP_ID, locale: NS, inject: paneInjected },
@@ -220,7 +291,7 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
     sessionId, seq, unavailable, t: translate,
   }: {
     sessionId: SessionId
-    seq: number
+    seq?: number
     unavailable: boolean
     t: (key: 'export' | 'exporting' | 'export.failed') => string
   }): React.ReactNode {
@@ -237,7 +308,11 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
       pending.current = true
       setState('exporting')
       try {
-        const childSessionId = await sessions.fork({ sessionId, atSeq: seq, increaseTitle: true })
+        const childSessionId = await sessions.fork({
+          sessionId,
+          ...(seq === undefined ? {} : { atSeq: seq }),
+          increaseTitle: true,
+        })
         exportedSessions.add(childSessionId)
         document.documentElement.setAttribute(EXPORT_RENDER_MODE_ATTRIBUTE, '')
         // Opening publishes a large inherited transcript synchronously. Move it
@@ -263,14 +338,32 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
     }, label)
   }
 
-  ctx.effect(() => ctx.slots.inject('conversation.chat.branch-action', () => ctx.slots.register(
-    {
+  function ExportFromPane({ sessionId }: { sessionId: SessionId }): React.ReactNode {
+    const session = sessions.binding(sessionId)?.session
+    const canExport = React.useSyncExternalStore(
+      listener => session?.subscribe(listener) ?? (() => {}),
+      () => {
+        const state = session?.getSnapshot()
+        return state !== undefined && !state.blank && !state.running
+      },
+    )
+    return React.createElement(ExportBranchAction, { sessionId, unavailable: !canExport, t })
+  }
+
+  if (!usesModernHost) {
+    const legacySlots = ctx.slots as {
+      inject(name: string, install: () => () => void): () => void
+      register(
+        options: { name: string; locale: string; select(owner: { sessionId: SessionId }): object | null },
+        component: typeof ExportBranchAction,
+      ): () => void
+    }
+    ctx.effect(() => legacySlots.inject('conversation.chat.branch-action', () => legacySlots.register({
       name: 'conversation.chat.branch-action',
       locale: NS,
-      select: owner => model.get(owner.sessionId) === undefined ? null : {},
-    },
-    ExportBranchAction,
-  )), 'thread-map: branch export')
+      select: owner => model.rootFor(owner.sessionId) === undefined ? null : {},
+    }, ExportBranchAction)), 'thread-map: branch export')
+  }
 
 }
 
@@ -278,7 +371,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const disposeRemote = await ctx.remote.$mount(threadMapRemote)
   const ui = ctx.inject([
     'slots', 'locale', 'remote.threadMap', 'sessions', 'sidebarRight', 'sidebarRightTabs',
-    'conversationSubmitTargets', 'uiWorkspace', 'workspaceSessionPresentation',
+    'conversationSubmitTargets', 'uiConversation', 'uiWorkspace', 'workspaceSessionPresentation',
   ], registerUi)
   try {
     await ui

@@ -1,9 +1,10 @@
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { ThreadMapId, ThreadMapSnapshot } from '../types.ts'
+import type { ThreadMapId, ThreadMapIndexValue, ThreadMapSnapshot } from '../types.ts'
 
 interface SessionSummaryCompat {
   readonly id: SessionId
+  readonly blank?: boolean
   readonly retainedBy?: Readonly<Record<string, number | undefined>>
 }
 
@@ -170,28 +171,45 @@ export function layoutThreadMapCanvas(
 }
 
 export class ThreadMapClientModel {
-  private readonly bySession = new Map<SessionId, ThreadMapSnapshot>()
+  private readonly rootsBySession = new Map<SessionId, SessionId>()
+  private readonly populatedRoots = new Set<SessionId>()
+  private readonly snapshotsByRoot = new Map<SessionId, ThreadMapSnapshot>()
   private readonly canvasByMap = new Map<ThreadMapId, ThreadMapCanvasState>()
   private readonly listeners = new Set<() => void>()
 
   replace(snapshots: readonly ThreadMapSnapshot[]): void {
-    this.bySession.clear()
+    this.rootsBySession.clear()
+    this.populatedRoots.clear()
+    this.snapshotsByRoot.clear()
     for (const snapshot of snapshots) this.index(snapshot)
     this.emit()
   }
 
-  update(snapshot: ThreadMapSnapshot): void {
-    const previous = this.bySession.get(snapshot.map.rootSessionId)
-    if (previous?.map.id === snapshot.map.id && previous.revision === snapshot.revision) return
-    for (const [sessionId, current] of this.bySession) {
-      if (current.map.id === snapshot.map.id) this.bySession.delete(sessionId)
+  /** Merge the startup index without disturbing a graph opened while it was loading. */
+  mergeMembershipIndex({ entries }: ThreadMapIndexValue): void {
+    let changed = false
+    for (const { sessionId, rootSessionId } of entries) {
+      if (this.rootsBySession.has(sessionId)) continue
+      this.indexMembership(sessionId, rootSessionId)
+      changed = true
     }
+    if (changed) this.emit()
+  }
+
+  update(snapshot: ThreadMapSnapshot): void {
+    const previous = this.snapshotsByRoot.get(snapshot.map.rootSessionId)
+    if (previous?.map.id === snapshot.map.id && previous.revision >= snapshot.revision) return
     this.index(snapshot)
     this.emit()
   }
 
+  rootFor(sessionId: SessionId): SessionId | undefined {
+    return this.rootsBySession.get(sessionId)
+  }
+
   get(sessionId: SessionId): ThreadMapSnapshot | undefined {
-    return this.bySession.get(sessionId)
+    const root = this.rootFor(sessionId)
+    return root === undefined ? undefined : this.snapshotsByRoot.get(root)
   }
 
   getCanvasState(mapId: ThreadMapId, defaultViewMode: ThreadMapViewMode): ThreadMapCanvasState {
@@ -213,17 +231,22 @@ export class ThreadMapClientModel {
     this.canvasByMap.set(mapId, state)
   }
 
-  project(list: SessionListState): SessionListState {
-    const hidden = new Set<SessionId>()
-    for (const snapshot of new Set(this.bySession.values())) {
-      for (const member of snapshot.members) hidden.add(member.sessionId)
-    }
-    if (hidden.size === 0) return list
-    const ids = list.ids.filter(id => !hidden.has(id))
+  project(list: SessionListState, keepBlankRoots = false): SessionListState {
+    if (this.populatedRoots.size === 0) return list
+    const ids = list.ids.filter(id => (this.rootFor(id) ?? id) === id)
     let byId = Object.fromEntries(ids.map(id => [id, list.byId[id]!])) as SessionListState['byId']
+    if (keepBlankRoots) {
+      for (const rootId of this.populatedRoots) {
+        const root = byId[rootId] as SessionSummaryCompat | undefined
+        // A blank baseline can own a populated graph. Keep its sidebar entry
+        // when another conversation becomes active without changing its Session.
+        if (root?.blank === true) {
+          byId = { ...byId, [rootId]: { ...root, blank: false } } as SessionListState['byId']
+        }
+      }
+    }
     const selected = selectedSessionId(list)
-    const selectedMap = selected === undefined ? undefined : this.bySession.get(selected)
-    const rootSessionId = selectedMap?.map.rootSessionId
+    const rootSessionId = selected === undefined ? undefined : this.rootFor(selected)
     const projected = {
       ...list,
       ids,
@@ -249,8 +272,15 @@ export class ThreadMapClientModel {
   }
 
   private index(snapshot: ThreadMapSnapshot): void {
-    this.bySession.set(snapshot.map.rootSessionId, snapshot)
-    for (const member of snapshot.members) this.bySession.set(member.sessionId, snapshot)
+    const root = snapshot.map.rootSessionId
+    this.snapshotsByRoot.set(root, snapshot)
+    this.indexMembership(root, root)
+    for (const member of snapshot.members) this.indexMembership(member.sessionId, root)
+  }
+
+  private indexMembership(sessionId: SessionId, root: SessionId): void {
+    this.rootsBySession.set(sessionId, root)
+    if (sessionId !== root) this.populatedRoots.add(root)
   }
 
   private emit(): void {

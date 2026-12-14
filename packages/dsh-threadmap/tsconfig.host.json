@@ -1,7 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2024", "ESNext.Disposable"],
+    "lib": ["ES2024", "ESNext.Disposable", "DOM"],
     "rootDir": "src",
     "outDir": "lib/types",
     "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
@@ -10,6 +10,7 @@
     "src/index.ts",
     "src/domain.ts",
     "src/fork-policy.ts",
+    "src/reply-preview.ts",
     "src/repository.ts",
     "src/types.ts"
   ]

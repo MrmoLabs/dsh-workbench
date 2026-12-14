@@ -84,11 +84,19 @@ export interface ThreadMapEnableValue {
 export interface ThreadMapListValue {
     readonly maps: readonly ThreadMapSnapshot[];
 }
+/** Sidebar membership without graph questions, edges, or map metadata. */
+export interface ThreadMapIndexValue {
+    readonly entries: readonly {
+        readonly sessionId: SessionId;
+        readonly rootSessionId: SessionId;
+    }[];
+}
 /** Structural Client Remote namespace before generated Typert augmentation loads. */
 export interface ThreadMapRemote {
     enable(request: ThreadMapEnableRequest): Promise<ThreadMapEnableValue>;
-    get(request: ThreadMapGetRequest): Promise<ThreadMapSnapshot | undefined>;
+    get(request: ThreadMapGetRequest, signal?: AbortSignal): Promise<ThreadMapSnapshot | undefined>;
     list(): Promise<ThreadMapListValue>;
+    membershipIndex(): Promise<ThreadMapIndexValue>;
     fork(request: ThreadMapForkRequest): Promise<ThreadMapForkValue>;
 }
 export {};

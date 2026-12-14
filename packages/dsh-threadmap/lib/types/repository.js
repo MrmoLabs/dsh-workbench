@@ -14,6 +14,7 @@ export class ThreadMapMembershipConflictError extends Error {
 export class ThreadMapRepository {
     maps;
     mapBySession = new Map();
+    rootByMap = new Map();
     operationTail = Promise.resolve();
     now;
     createId;
@@ -37,6 +38,7 @@ export class ThreadMapRepository {
                 revision: 0,
             };
             await this.maps.put(id, aggregate);
+            this.rootByMap.set(id, rootSessionId);
             this.mapBySession.set(rootSessionId, id);
             return { snapshot: aggregate, created: true };
         });
@@ -48,11 +50,20 @@ export class ThreadMapRepository {
             return undefined;
         return this.maps.get(mapId);
     }
+    hasSession(sessionId) {
+        return this.mapBySession.has(sessionId);
+    }
     /** Read all maps in stable identity order. */
     list() {
         return [...this.maps.entries()]
             .sort(([left], [right]) => String(left).localeCompare(String(right)))
             .map(([, aggregate]) => aggregate);
+    }
+    /** The roots and sessions are already indexed when the repository opens. */
+    membershipIndex() {
+        return { entries: Array.from(this.mapBySession, ([sessionId, mapId]) => ({
+                sessionId, rootSessionId: this.rootByMap.get(mapId),
+            })) };
     }
     /** Attach a newly forked Session below an existing node. */
     attach(parentSessionId, childSessionId, question, turnEndSeq) {
@@ -86,6 +97,7 @@ export class ThreadMapRepository {
     }
     rebuildMembershipIndex() {
         for (const [, aggregate] of this.maps.entries()) {
+            this.rootByMap.set(aggregate.map.id, aggregate.map.rootSessionId);
             this.claim(aggregate.map.rootSessionId, aggregate.map.id);
             for (const member of aggregate.members) {
                 if (member.mapId !== aggregate.map.id) {

@@ -1,5 +1,6 @@
 export declare const styles: {
     root: {
+        position: "relative";
         display: "flex";
         flexDirection: "column";
         height: string;
@@ -184,6 +185,22 @@ export declare const styles: {
     compactNodeText: {
         fontSize: number;
         WebkitLineClamp: number;
+    };
+    replyPreview: {
+        position: "absolute";
+        zIndex: number;
+        boxSizing: "border-box";
+        padding: string;
+        borderRadius: number;
+        border: string;
+        color: "var(--dsw-alias-label-primary, CanvasText)";
+        background: string;
+        boxShadow: "0 4px 16px color-mix(in srgb, currentColor 12%, transparent)";
+        fontSize: number;
+        lineHeight: number;
+        whiteSpace: "pre-wrap";
+        overflowWrap: "anywhere";
+        pointerEvents: "none";
     };
     pathNode: {
         borderColor: "color-mix(in srgb, var(--dsw-alias-brand-primary, currentColor) 58%, var(--dsw-alias-border-l3, transparent))";

@@ -88,6 +88,40 @@ const dsh_threadmap_threadMap_list_result$schema = z.object({
   'revision': z.number().readonly(),
 })).readonly(),
 })
+const dsh_threadmap_threadMap_membershipIndex_result$schema = z.object({
+  'entries': z.array(z.object({
+  'sessionId': z.intersection(z.string(), z.unknown()).readonly(),
+  'rootSessionId': z.intersection(z.string(), z.unknown()).readonly(),
+})).readonly(),
+})
+const dsh_threadmap_threadMap_readGraph_parameter_0$schema = z.object({
+  'sessionId': z.intersection(z.string(), z.unknown()).readonly(),
+})
+const dsh_threadmap_threadMap_readGraph_result$schema = z.object({
+  'snapshot': z.object({
+  'map': z.object({
+  'id': z.intersection(z.string(), z.unknown()),
+  'rootSessionId': z.intersection(z.string(), z.unknown()),
+  'createdAt': z.string(),
+  'deletedAt': z.union([z.undefined(), z.string()]).optional(),
+}).readonly(),
+  'members': z.array(z.object({
+  'mapId': z.intersection(z.string(), z.unknown()),
+  'sessionId': z.intersection(z.string(), z.unknown()),
+  'question': z.string(),
+  'parentSessionId': z.union([z.undefined(), z.intersection(z.string(), z.unknown())]).optional(),
+  'turnEndSeq': z.union([z.undefined(), z.number()]).optional(),
+  'deletedAt': z.union([z.undefined(), z.string()]).optional(),
+})).readonly(),
+  'revision': z.number().readonly(),
+}).optional(),
+})
+const dsh_threadmap_threadMap_readReplyPreview_parameter_0$schema = z.object({
+  'sessionId': z.intersection(z.string(), z.unknown()).readonly(),
+})
+const dsh_threadmap_threadMap_readReplyPreview_result$schema = z.object({
+  'excerpt': z.string().optional(),
+})
 
 export const TYPERT_REMOTE = {
   package: 'dsh-threadmap',
@@ -117,7 +151,7 @@ export const TYPERT_REMOTE = {
         schema: dsh_threadmap_threadMap_enable_result$schema,
         create: () => dsh_threadmap_threadMap_enable_result$schema,
       },
-      sourceLocation: {"file":"packages/extensions/dsh-threadmap-build/src/index.ts","line":77,"column":3},
+      sourceLocation: {"file":"packages/extensions/dsh-threadmap-build/src/index.ts","line":79,"column":3},
     },
     {
       id: 'dsh-threadmap#threadMap/fork',
@@ -144,7 +178,7 @@ export const TYPERT_REMOTE = {
         schema: dsh_threadmap_threadMap_fork_result$schema,
         create: () => dsh_threadmap_threadMap_fork_result$schema,
       },
-      sourceLocation: {"file":"packages/extensions/dsh-threadmap-build/src/index.ts","line":95,"column":9},
+      sourceLocation: {"file":"packages/extensions/dsh-threadmap-build/src/index.ts","line":127,"column":9},
     },
     {
       id: 'dsh-threadmap#threadMap/get',
@@ -165,13 +199,14 @@ export const TYPERT_REMOTE = {
           },
         },
       ],
+      cancellation: { parameter: 'signal' },
       result: {
         mode: 'strict',
         typeSymbol: 'dsh-threadmap#threadMap/get:result',
         schema: dsh_threadmap_threadMap_get_result$schema,
         create: () => dsh_threadmap_threadMap_get_result$schema,
       },
-      sourceLocation: {"file":"packages/extensions/dsh-threadmap-build/src/index.ts","line":83,"column":9},
+      sourceLocation: {"file":"packages/extensions/dsh-threadmap-build/src/index.ts","line":85,"column":9},
     },
     {
       id: 'dsh-threadmap#threadMap/list',
@@ -187,7 +222,81 @@ export const TYPERT_REMOTE = {
         schema: dsh_threadmap_threadMap_list_result$schema,
         create: () => dsh_threadmap_threadMap_list_result$schema,
       },
-      sourceLocation: {"file":"packages/extensions/dsh-threadmap-build/src/index.ts","line":89,"column":9},
+      sourceLocation: {"file":"packages/extensions/dsh-threadmap-build/src/index.ts","line":115,"column":9},
+    },
+    {
+      id: 'dsh-threadmap#threadMap/membershipIndex',
+      service: 'threadMap',
+      namespace: 'threadMap',
+      method: 'membershipIndex',
+      invocation: { kind: 'direct' },
+      parameters: [
+      ],
+      result: {
+        mode: 'strict',
+        typeSymbol: 'dsh-threadmap/types#ThreadMapIndexValue',
+        schema: dsh_threadmap_threadMap_membershipIndex_result$schema,
+        create: () => dsh_threadmap_threadMap_membershipIndex_result$schema,
+      },
+      sourceLocation: {"file":"packages/extensions/dsh-threadmap-build/src/index.ts","line":121,"column":9},
+    },
+    {
+      id: 'dsh-threadmap#threadMap/readGraph',
+      service: 'threadMap',
+      namespace: 'threadMap',
+      method: 'readGraph',
+      mode: 'stream',
+      invocation: { kind: 'direct' },
+      parameters: [
+        {
+          name: 'request',
+          wire: 'request',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: 'dsh-threadmap/types#ThreadMapGetRequest',
+            schema: dsh_threadmap_threadMap_readGraph_parameter_0$schema,
+            create: () => dsh_threadmap_threadMap_readGraph_parameter_0$schema,
+          },
+        },
+      ],
+      cancellation: { parameter: 'signal' },
+      result: {
+        mode: 'strict',
+        typeSymbol: 'dsh-threadmap#threadMap/readGraph:result',
+        schema: dsh_threadmap_threadMap_readGraph_result$schema,
+        create: () => dsh_threadmap_threadMap_readGraph_result$schema,
+      },
+      sourceLocation: {"file":"packages/extensions/dsh-threadmap-build/src/index.ts","line":92,"column":10},
+    },
+    {
+      id: 'dsh-threadmap#threadMap/readReplyPreview',
+      service: 'threadMap',
+      namespace: 'threadMap',
+      method: 'readReplyPreview',
+      mode: 'stream',
+      invocation: { kind: 'direct' },
+      parameters: [
+        {
+          name: 'request',
+          wire: 'request',
+          source: 'json',
+          codec: {
+            mode: 'strict',
+            typeSymbol: 'dsh-threadmap/types#ThreadMapGetRequest',
+            schema: dsh_threadmap_threadMap_readReplyPreview_parameter_0$schema,
+            create: () => dsh_threadmap_threadMap_readReplyPreview_parameter_0$schema,
+          },
+        },
+      ],
+      cancellation: { parameter: 'signal' },
+      result: {
+        mode: 'strict',
+        typeSymbol: 'dsh-threadmap#threadMap/readReplyPreview:result',
+        schema: dsh_threadmap_threadMap_readReplyPreview_result$schema,
+        create: () => dsh_threadmap_threadMap_readReplyPreview_result$schema,
+      },
+      sourceLocation: {"file":"packages/extensions/dsh-threadmap-build/src/index.ts","line":101,"column":10},
     },
   ],
 }
