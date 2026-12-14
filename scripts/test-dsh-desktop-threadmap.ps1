@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)] [string] $DesktopExe,
-    [Parameter(Mandatory = $true)] [string] $Zip
+    [Parameter(Mandatory = $true)] [string] $Zip,
+    [Parameter(Mandatory = $true)] [string] $PlaywrightModule
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,19 +24,8 @@ try {
     $env:DSH_HOME = $homeForTest
     $env:DSH_TELEMETRY_DISABLED = '1'
     $env:npm_config_offline = 'true'
-    $app = Start-Process -FilePath $desktop -ArgumentList ('--user-data-dir="' + $data + '"') -WindowStyle Hidden -PassThru
-    try {
-        $deadline = [DateTime]::UtcNow.AddSeconds(60)
-        while (-not (Test-Path -LiteralPath $profile -PathType Leaf)) {
-            if ($app.HasExited -or [DateTime]::UtcNow -ge $deadline) { throw 'Desktop did not initialize the test profile' }
-            Start-Sleep -Milliseconds 250
-        }
-    } finally {
-        if (-not $app.HasExited) {
-            $null = & taskkill.exe /PID $app.Id /T /F
-            $app.WaitForExit(10000) | Out-Null
-        }
-    }
+    & node (Join-Path $PSScriptRoot 'init-dsh-desktop-test-profile.mjs') $desktop $data (Resolve-Path -LiteralPath $PlaywrightModule).Path
+    if ($LASTEXITCODE -ne 0) { throw "Desktop profile initialization failed ($LASTEXITCODE)" }
     $installer = Join-Path $package 'install-dsh-desktop-threadmap.ps1'
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -DesktopExe $desktop -DshHome $homeForTest
     if ($LASTEXITCODE -ne 0) { throw "ThreadMap installation failed ($LASTEXITCODE)" }
@@ -45,6 +35,7 @@ try {
     & $launcher plugin --profile desktop remove dsh-threadmap
     if ($LASTEXITCODE -ne 0) { throw "ThreadMap removal failed ($LASTEXITCODE)" }
     Write-Output 'ThreadMap installation, Profile validation and removal passed'
+    Write-Output "Test DSH Home: $homeForTest"
 } finally {
     $env:DSH_HOME = $savedHome
     $env:DSH_TELEMETRY_DISABLED = $savedTelemetry

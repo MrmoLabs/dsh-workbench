@@ -42,19 +42,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26.13.1
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.7.0
       - name: Install the plugin workspace dependencies
-        run: npm exec --yes --package=pnpm@11.7.0 -- pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
       - name: Prepare the ThreadMap TypeScript and Typert toolchain
         working-directory: .reference/deepseek-harness
         run: |
-          npm exec --yes --package=pnpm@11.7.0 -- pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm exec --yes --package=pnpm@11.7.0 -- pnpm run build:lib:host
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm exec --yes --package=pnpm@11.7.0 -- pnpm run build:lib:client
+          pnpm run build:lib
       - name: Prepare the exact Desktop client toolchain
         working-directory: .reference/dsh-desktop-rc2
-        run: npm exec --yes --package=pnpm@11.28.5 -- pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
       - name: Install the official Desktop runtime
         run: |
           $installer = Join-Path $env:RUNNER_TEMP 'dsh-desktop-0.3.0-rc.2.exe'
@@ -73,8 +74,12 @@ jobs:
           npm.cmd run threadmap:desktop:build -- --desktop-exe "$env:THREADMAP_DESKTOP_EXE" --dsh-source .reference/dsh-desktop-rc2
       - name: Verify the ZIP in a clean Desktop profile
         run: |
+          $testTools = Join-Path $env:RUNNER_TEMP 'threadmap-test-tools'
+          npm install --prefix $testTools --ignore-scripts --no-save --no-package-lock --no-audit --no-fund playwright-core@1.65.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $zip = Get-ChildItem -LiteralPath .runtime/threadmap-desktop-release -Filter '*.zip' | Select-Object -First 1
-          ./scripts/test-dsh-desktop-threadmap.ps1 -DesktopExe "$env:THREADMAP_DESKTOP_EXE" -Zip $zip.FullName
+          $playwright = Join-Path $testTools 'node_modules/playwright-core/index.mjs'
+          ./scripts/test-dsh-desktop-threadmap.ps1 -DesktopExe "$env:THREADMAP_DESKTOP_EXE" -Zip $zip.FullName -PlaywrightModule $playwright
       - uses: actions/upload-artifact@v4
         with:
           name: threadmap-desktop-rc2-windows
