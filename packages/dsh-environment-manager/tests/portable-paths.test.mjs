@@ -7,11 +7,14 @@ import { PortablePathCodec } from '../src/core/portable-paths.mjs'
 import { ManagerStore } from '../src/persistence/store.mjs'
 
 test('portable path codec rebases workspace and manager data paths', () => {
-  const codec = new PortablePathCodec({ workspaceRoot: 'D:\\Portable\\DSH', dataRoot: 'D:\\Portable\\DSH\\.runtime\\environment-manager' })
-  assert.equal(codec.encode('D:\\Portable\\DSH\\packages\\plugin'), '@workspace/packages/plugin')
-  assert.equal(codec.encode('D:\\Portable\\DSH\\.runtime\\environment-manager\\sources\\dsh'), '@data/sources/dsh')
-  assert.equal(codec.decode('@workspace/patches/fix.patch'), 'D:\\Portable\\DSH\\patches\\fix.patch')
-  assert.equal(codec.decodeLinkSpec('link:@workspace/packages/plugin'), 'link:D:\\Portable\\DSH\\packages\\plugin')
+  const workspaceRoot = join(tmpdir(), 'dsh-portable-path-fixture')
+  const dataRoot = join(workspaceRoot, '.runtime', 'environment-manager')
+  const pluginPath = join(workspaceRoot, 'packages', 'plugin')
+  const codec = new PortablePathCodec({ workspaceRoot, dataRoot })
+  assert.equal(codec.encode(pluginPath), '@workspace/packages/plugin')
+  assert.equal(codec.encode(join(dataRoot, 'sources', 'dsh')), '@data/sources/dsh')
+  assert.equal(codec.decode('@workspace/patches/fix.patch'), join(workspaceRoot, 'patches', 'fix.patch'))
+  assert.equal(codec.decodeLinkSpec('link:@workspace/packages/plugin'), `link:${pluginPath}`)
 })
 
 test('manager state survives moving the complete workspace', async () => {
