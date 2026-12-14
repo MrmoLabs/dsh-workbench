@@ -4,6 +4,25 @@ import { Remote, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
 import { defineDomain, domainTable } from "@deepseek-ai/dsh-storage-domain";
 import { z as z$1 } from "zod";
 import { randomUUID } from "@deepseek-ai/dsh-util-crypto";
+//#region lib/types/branches.js
+/** Resolve a node to itself when visible, or to the closest visible ancestor. */
+function visibleThreadMapAncestor(snapshot, sessionId) {
+	const root = snapshot.map.rootSessionId;
+	if (sessionId === root) return root;
+	const members = new Map(snapshot.members.map((member) => [member.sessionId, member]));
+	const seen = /* @__PURE__ */ new Set();
+	let cursor = sessionId;
+	let visible = sessionId;
+	while (cursor !== root && !seen.has(cursor)) {
+		seen.add(cursor);
+		const member = members.get(cursor);
+		if (member === void 0) return root;
+		cursor = member.parentSessionId ?? root;
+		if (member.deletedAt !== void 0) visible = cursor;
+	}
+	return cursor === root ? visible : root;
+}
+//#endregion
 //#region lib/types/types.js
 /** Shared, browser-safe ThreadMap persistence and Remote vocabulary. */
 /** Brand a wire or storage string as a ThreadMap identity. */
@@ -34,9 +53,6 @@ const threadMapAggregateSchema = z$1.object({
 	members: z$1.array(threadMapMemberSchema),
 	revision: z$1.number().int().nonnegative()
 });
-//#endregion
-//#region lib/types/domain.js
-/** ThreadMap storage-domain declaration. */
 /** Version-one ThreadMap domain: one atomic aggregate per logical map. */
 const threadMapDomainSpec = defineDomain({
 	name: "threadmap",
@@ -162,12 +178,20 @@ var ThreadMapRepository = class {
 	}
 	/** Attach a newly forked Session below an existing node. */
 	attach(parentSessionId, childSessionId, question, turnEndSeq) {
+		return this.fork(parentSessionId, question, turnEndSeq, async () => ({
+			parentSessionId,
+			childSessionId
+		})).then(({ snapshot }) => snapshot);
+	}
+	/** Keep native Session creation and branch deletion in the same mutation queue. */
+	fork(sourceSessionId, question, turnEndSeq, createChild) {
 		return this.enqueue(async () => {
+			const current = this.getForSession(sourceSessionId);
+			if (current === void 0) throw new Error(`ThreadMap parent Session "${sourceSessionId}" is not enabled`);
+			if (visibleThreadMapAncestor(current, sourceSessionId) !== sourceSessionId) throw new Error("ThreadMap cannot create a branch from a deleted node");
+			const { parentSessionId, childSessionId } = await createChild(current);
 			if (this.mapBySession.has(childSessionId)) throw new ThreadMapMembershipConflictError(childSessionId);
-			const mapId = this.mapBySession.get(parentSessionId);
-			if (mapId === void 0) throw new Error(`ThreadMap parent Session "${parentSessionId}" is not enabled`);
-			const current = this.maps.get(mapId);
-			if (current === void 0) throw new Error(`ThreadMap "${mapId}" is missing`);
+			const mapId = current.map.id;
 			const member = {
 				mapId,
 				sessionId: childSessionId,
@@ -182,6 +206,39 @@ var ThreadMapRepository = class {
 			};
 			await this.maps.put(mapId, next);
 			this.mapBySession.set(childSessionId, mapId);
+			return {
+				childSessionId,
+				snapshot: next
+			};
+		});
+	}
+	/** Mark the branch root so that independently deleted descendants stay in the trash. */
+	deleteBranch(sessionId, revision) {
+		return this.setBranchDeleted(sessionId, revision);
+	}
+	restoreBranch(sessionId) {
+		return this.setBranchDeleted(sessionId);
+	}
+	setBranchDeleted(sessionId, deleteAtRevision) {
+		return this.enqueue(async () => {
+			const current = this.getForSession(sessionId);
+			const member = current?.members.find((entry) => entry.sessionId === sessionId);
+			if (current === void 0 || member === void 0) throw new Error("ThreadMap branch actions require a non-root node");
+			const deleting = deleteAtRevision !== void 0;
+			if (deleting === (member.deletedAt !== void 0)) return current;
+			if (deleting && current.revision !== deleteAtRevision) throw new Error("The ThreadMap changed before the branch was deleted");
+			const parent = member.parentSessionId ?? current.map.rootSessionId;
+			if (visibleThreadMapAncestor(current, parent) !== parent) throw new Error("ThreadMap branch actions require a visible parent");
+			const deletedAt = deleting ? this.now() : void 0;
+			const next = {
+				...current,
+				members: current.members.map((entry) => entry === member ? {
+					...entry,
+					deletedAt
+				} : entry),
+				revision: current.revision + 1
+			};
+			await this.maps.put(current.map.id, next);
 			return next;
 		});
 	}
@@ -327,6 +384,8 @@ let ThreadMapService = (() => {
 	let _readReplyPreview_decorators;
 	let _list_decorators;
 	let _membershipIndex_decorators;
+	let _deleteBranch_decorators;
+	let _restoreBranch_decorators;
 	let _fork_decorators;
 	return class ThreadMapService extends _classSuper {
 		static {
@@ -337,6 +396,8 @@ let ThreadMapService = (() => {
 			_readReplyPreview_decorators = [Remote({ mode: "stream" })];
 			_list_decorators = [Remote("list")];
 			_membershipIndex_decorators = [Remote("membershipIndex")];
+			_deleteBranch_decorators = [Remote("deleteBranch")];
+			_restoreBranch_decorators = [Remote("restoreBranch")];
 			_fork_decorators = [Remote("fork")];
 			__esDecorate(this, null, _enable_decorators, {
 				kind: "method",
@@ -404,6 +465,28 @@ let ThreadMapService = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _deleteBranch_decorators, {
+				kind: "method",
+				name: "deleteBranch",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "deleteBranch" in obj,
+					get: (obj) => obj.deleteBranch
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _restoreBranch_decorators, {
+				kind: "method",
+				name: "restoreBranch",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "restoreBranch" in obj,
+					get: (obj) => obj.restoreBranch
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
 			__esDecorate(this, null, _fork_decorators, {
 				kind: "method",
 				name: "fork",
@@ -465,7 +548,8 @@ let ThreadMapService = (() => {
 			};
 			try {
 				signal.throwIfAborted();
-				if (!this.requireRepository().hasSession(request.sessionId)) {
+				const snapshot = this.requireRepository().getForSession(request.sessionId);
+				if (snapshot === void 0 || visibleThreadMapAncestor(snapshot, request.sessionId) !== request.sessionId) {
 					yield {};
 					return;
 				}
@@ -490,20 +574,23 @@ let ThreadMapService = (() => {
 		async membershipIndex() {
 			return this.requireRepository().membershipIndex();
 		}
+		deleteBranch(request) {
+			return this.requireRepository().deleteBranch(request.sessionId, request.revision);
+		}
+		restoreBranch(request) {
+			return this.requireRepository().restoreBranch(request.sessionId);
+		}
 		/** Fork one completed node and attach the resulting Session to its map. */
-		async fork(request) {
+		fork(request) {
+			return this.requireRepository().fork(request.parentSessionId, request.question, request.atSeq, (current) => this.createBranchSession(request, current));
+		}
+		async createBranchSession({ atSeq, parentSessionId }, current) {
 			const env_2 = {
 				stack: [],
 				error: void 0,
 				hasError: false
 			};
 			try {
-				const repository = this.requireRepository();
-				const current = repository.getForSession(request.parentSessionId);
-				if (current === void 0) throw new Error(`ThreadMap parent Session "${request.parentSessionId}" is not enabled`);
-				let childSessionId;
-				const atSeq = request.atSeq;
-				let parentSessionId = request.parentSessionId;
 				if (atSeq !== void 0) {
 					const parents = new Map(current.members.map((member) => [member.sessionId, member.parentSessionId]));
 					while (true) {
@@ -528,18 +615,23 @@ let ThreadMapService = (() => {
 				}
 				const source = __addDisposableResource(env_2, await this.ctx.sessionQuery.observeSession(parentSessionId), false);
 				const hasCompletedTurn = source.events.some((event) => event.type === "turn/end");
-				if (shouldCreateFreshChild(parentSessionId, current.map.rootSessionId, hasCompletedTurn)) childSessionId = (await this.ctx.sessionController.create({
-					...source.header.cwd === void 0 ? {} : { cwd: source.header.cwd },
-					...source.header.agentPreset === void 0 ? {} : { agentPreset: source.header.agentPreset }
-				})).sessionId;
-				else childSessionId = (await this.ctx.sessionController.fork({
+				if (shouldCreateFreshChild(parentSessionId, current.map.rootSessionId, hasCompletedTurn)) {
+					const created = await this.ctx.sessionController.create({
+						...source.header.cwd === void 0 ? {} : { cwd: source.header.cwd },
+						...source.header.agentPreset === void 0 ? {} : { agentPreset: source.header.agentPreset }
+					});
+					return {
+						parentSessionId,
+						childSessionId: created.sessionId
+					};
+				}
+				const forked = await this.ctx.sessionController.fork({
 					sessionId: parentSessionId,
 					...atSeq === void 0 ? {} : { atSeq }
-				})).sessionId;
-				const snapshot = await repository.attach(parentSessionId, childSessionId, request.question, atSeq);
+				});
 				return {
-					childSessionId,
-					snapshot
+					parentSessionId,
+					childSessionId: forked.sessionId
 				};
 			} catch (e_3) {
 				env_2.error = e_3;

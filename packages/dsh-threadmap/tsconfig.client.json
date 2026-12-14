@@ -8,6 +8,7 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable"]
   },
   "files": [
+    "src/branches.ts",
     "src/types.ts",
     "src/client/index.ts",
     "src/client/compat.ts",

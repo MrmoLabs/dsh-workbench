@@ -3,10 +3,11 @@ import type {
   RemoteResult,
   TypertRemoteContribution,
 } from '@deepseek-ai/dsh-typert-protocol'
-import type { ThreadMapEnableRequest, ThreadMapEnableValue, ThreadMapForkRequest, ThreadMapForkValue, ThreadMapGetRequest, ThreadMapIndexValue, ThreadMapListValue, ThreadMapSnapshot } from 'dsh-threadmap/types'
+import type { ThreadMapDeleteBranchRequest, ThreadMapEnableRequest, ThreadMapEnableValue, ThreadMapForkRequest, ThreadMapForkValue, ThreadMapGetRequest, ThreadMapIndexValue, ThreadMapListValue, ThreadMapSnapshot } from 'dsh-threadmap/types'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespace$7468726561644d6170 {
+    deleteBranch: (request: ThreadMapDeleteBranchRequest) => Promise<RemoteResult<ThreadMapSnapshot>>
     enable: (request: ThreadMapEnableRequest) => Promise<RemoteResult<ThreadMapEnableValue>>
     fork: (request: ThreadMapForkRequest) => Promise<RemoteResult<ThreadMapForkValue>>
     get: (request: ThreadMapGetRequest, signal?: AbortSignal) => Promise<RemoteResult<ThreadMapSnapshot | undefined>>
@@ -14,8 +15,10 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     membershipIndex: () => Promise<RemoteResult<ThreadMapIndexValue>>
     readGraph: (request: ThreadMapGetRequest, signal?: AbortSignal) => AsyncIterable<{ snapshot?: ThreadMapSnapshot; }>
     readReplyPreview: (request: ThreadMapGetRequest, signal?: AbortSignal) => AsyncIterable<{ excerpt?: string; }>
+    restoreBranch: (request: ThreadMapGetRequest) => Promise<RemoteResult<ThreadMapSnapshot>>
   }
   interface TypertRemoteMap {
+    'threadMap/deleteBranch': (request: ThreadMapDeleteBranchRequest) => Promise<RemoteResult<ThreadMapSnapshot>>
     'threadMap/enable': (request: ThreadMapEnableRequest) => Promise<RemoteResult<ThreadMapEnableValue>>
     'threadMap/fork': (request: ThreadMapForkRequest) => Promise<RemoteResult<ThreadMapForkValue>>
     'threadMap/get': (request: ThreadMapGetRequest, signal?: AbortSignal) => Promise<RemoteResult<ThreadMapSnapshot | undefined>>
@@ -23,6 +26,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'threadMap/membershipIndex': () => Promise<RemoteResult<ThreadMapIndexValue>>
     'threadMap/readGraph': (request: ThreadMapGetRequest, signal?: AbortSignal) => AsyncIterable<{ snapshot?: ThreadMapSnapshot; }>
     'threadMap/readReplyPreview': (request: ThreadMapGetRequest, signal?: AbortSignal) => AsyncIterable<{ excerpt?: string; }>
+    'threadMap/restoreBranch': (request: ThreadMapGetRequest) => Promise<RemoteResult<ThreadMapSnapshot>>
   }
   interface TypertRemoteNamespaceMap {
     'threadMap': TypertRemoteNamespace$7468726561644d6170

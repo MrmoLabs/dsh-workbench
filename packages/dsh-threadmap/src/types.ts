@@ -76,6 +76,12 @@ export interface ThreadMapForkRequest {
   readonly atSeq?: number
 }
 
+/** Delete a visible branch only at the revision the user confirmed. */
+export interface ThreadMapDeleteBranchRequest {
+  readonly sessionId: SessionId
+  readonly revision: number
+}
+
 /** Newly created child and the complete map state after it was attached. */
 export interface ThreadMapForkValue {
   readonly childSessionId: SessionId
@@ -105,4 +111,6 @@ export interface ThreadMapRemote {
   list(): Promise<ThreadMapListValue>
   membershipIndex(): Promise<ThreadMapIndexValue>
   fork(request: ThreadMapForkRequest): Promise<ThreadMapForkValue>
+  deleteBranch(request: ThreadMapDeleteBranchRequest): Promise<ThreadMapSnapshot>
+  restoreBranch(request: ThreadMapGetRequest): Promise<ThreadMapSnapshot>
 }

@@ -263,6 +263,47 @@ export declare const styles: {
         bottom: number;
         marginLeft: number;
     };
+    branchActions: {
+        display: "flex";
+        flexWrap: "wrap";
+        gap: number;
+    };
+    branchPanel: {
+        display: "grid";
+        gap: number;
+        padding: string;
+        fontSize: number;
+        lineHeight: number;
+        background: string;
+        borderRadius: number;
+    };
+    branchQuestion: {
+        display: "block";
+        minWidth: number;
+        overflow: "hidden";
+        textOverflow: "ellipsis";
+        whiteSpace: "nowrap";
+    };
+    dangerButton: {
+        color: "var(--dsw-alias-danger, #bd3e35)";
+    };
+    trashList: {
+        display: "grid";
+        gap: number;
+        maxHeight: number;
+        overflowY: "auto";
+        margin: number;
+        padding: number;
+        listStyle: "none";
+    };
+    trashItem: {
+        display: "grid";
+        gridTemplateColumns: string;
+        gap: number;
+        alignItems: "center";
+        padding: string;
+        fontSize: number;
+    };
     status: {
         padding: string;
         lineHeight: number;

@@ -11,7 +11,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import { visibleThreadMapAncestor } from '../branches.ts'
 import type {
+  ThreadMapDeleteBranchRequest,
   ThreadMapEnableValue,
   ThreadMapEnableRequest,
   ThreadMapGetRequest,
@@ -204,6 +206,31 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
     return value
   }
 
+  const deleteBranch = async (request: ThreadMapDeleteBranchRequest): Promise<void> => {
+    const snapshot = valueOf(await remote.deleteBranch(request))
+    model.update(snapshot)
+    for (const [source, pending] of unacceptedBranches) {
+      const current = model.get(pending.child)
+      if (current?.map.id === snapshot.map.id && visibleThreadMapAncestor(current, pending.child) !== pending.child) {
+        unacceptedBranches.delete(source)
+      }
+    }
+    const selected = selectedSessionId(sessions.list.getSnapshot())
+    if (selected === undefined) return
+    const current = model.get(selected)
+    if (current?.map.id !== snapshot.map.id) return
+    const fallback = visibleThreadMapAncestor(current, selected)
+    if (fallback !== selected) {
+      void openThreadMapSession(fallback).catch(error => {
+        console.warn('ThreadMap could not open the parent of a deleted branch', error)
+      })
+    }
+  }
+
+  const restoreBranch = async (sessionId: SessionId): Promise<void> => {
+    model.update(valueOf(await remote.restoreBranch({ sessionId })))
+  }
+
   const t = ctx.locale.bind(NS)
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'thread-map: dictionaries')
   if (submitTargets.supportsQuoteFork === true) {
@@ -237,6 +264,10 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
     // Another window may have added a membership after the startup index arrived.
     const root = model.rootFor(request.sourceSessionId) ?? (await load(request.sourceSessionId))?.map.rootSessionId
     if (root === undefined) return undefined
+    const snapshot = model.get(request.sourceSessionId)
+    if (snapshot !== undefined && visibleThreadMapAncestor(snapshot, request.sourceSessionId) !== request.sourceSessionId) {
+      throw new Error(t('branch.deleted'))
+    }
     const binding = sessions.binding(request.sourceSessionId)
     if (atSeq === undefined && binding?.session.getSnapshot().blank === true
       && request.sourceSessionId !== root) return undefined
@@ -275,7 +306,9 @@ html[${EXPORT_RENDER_MODE_ATTRIBUTE}] [data-chat-flow-kind="assistant-step"] :wh
     load,
     replyPreviews,
     enable,
-    open: (sessionId: string) => openThreadMapSession(sessionId as never),
+    deleteBranch,
+    restoreBranch,
+    open: openThreadMapSession,
     ...(usesModernHost ? { ExportAction: ExportFromPane } : {}),
   })
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(

@@ -1,7 +1,7 @@
 /** Durable ThreadMap aggregate repository and its invariants. */
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain';
-import { type ThreadMapAggregate, type ThreadMapEnableValue, type ThreadMapId as ThreadMapIdType, type ThreadMapIndexValue, type ThreadMapSnapshot } from './types.ts';
+import { type ThreadMapAggregate, type ThreadMapEnableValue, type ThreadMapForkValue, type ThreadMapId as ThreadMapIdType, type ThreadMapIndexValue, type ThreadMapSnapshot } from './types.ts';
 /** A stored Session appears in more than one map or more than once in one map. */
 export declare class ThreadMapMembershipConflictError extends Error {
     readonly sessionId: SessionId;
@@ -32,6 +32,15 @@ export declare class ThreadMapRepository {
     membershipIndex(): ThreadMapIndexValue;
     /** Attach a newly forked Session below an existing node. */
     attach(parentSessionId: SessionId, childSessionId: SessionId, question: string, turnEndSeq?: number): Promise<ThreadMapSnapshot>;
+    /** Keep native Session creation and branch deletion in the same mutation queue. */
+    fork(sourceSessionId: SessionId, question: string, turnEndSeq: number | undefined, createChild: (current: ThreadMapSnapshot) => Promise<{
+        parentSessionId: SessionId;
+        childSessionId: SessionId;
+    }>): Promise<ThreadMapForkValue>;
+    /** Mark the branch root so that independently deleted descendants stay in the trash. */
+    deleteBranch(sessionId: SessionId, revision: number): Promise<ThreadMapSnapshot>;
+    restoreBranch(sessionId: SessionId): Promise<ThreadMapSnapshot>;
+    private setBranchDeleted;
     private rebuildMembershipIndex;
     private claim;
     private enqueue;

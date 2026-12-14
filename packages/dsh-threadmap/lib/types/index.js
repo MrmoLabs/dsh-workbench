@@ -88,6 +88,7 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
 import { Context, Service } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
+import { visibleThreadMapAncestor } from "./branches.js";
 import { threadMapDomainSpec } from "./domain.js";
 import { shouldCreateFreshChild } from "./fork-policy.js";
 import { readLatestReplyPreview } from "./reply-preview.js";
@@ -116,6 +117,8 @@ let ThreadMapService = (() => {
     let _readReplyPreview_decorators;
     let _list_decorators;
     let _membershipIndex_decorators;
+    let _deleteBranch_decorators;
+    let _restoreBranch_decorators;
     let _fork_decorators;
     return class ThreadMapService extends _classSuper {
         static {
@@ -126,6 +129,8 @@ let ThreadMapService = (() => {
             _readReplyPreview_decorators = [Remote({ mode: 'stream' })];
             _list_decorators = [Remote('list')];
             _membershipIndex_decorators = [Remote('membershipIndex')];
+            _deleteBranch_decorators = [Remote('deleteBranch')];
+            _restoreBranch_decorators = [Remote('restoreBranch')];
             _fork_decorators = [Remote('fork')];
             __esDecorate(this, null, _enable_decorators, { kind: "method", name: "enable", static: false, private: false, access: { has: obj => "enable" in obj, get: obj => obj.enable }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _get_decorators, { kind: "method", name: "get", static: false, private: false, access: { has: obj => "get" in obj, get: obj => obj.get }, metadata: _metadata }, null, _instanceExtraInitializers);
@@ -133,6 +138,8 @@ let ThreadMapService = (() => {
             __esDecorate(this, null, _readReplyPreview_decorators, { kind: "method", name: "readReplyPreview", static: false, private: false, access: { has: obj => "readReplyPreview" in obj, get: obj => obj.readReplyPreview }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _list_decorators, { kind: "method", name: "list", static: false, private: false, access: { has: obj => "list" in obj, get: obj => obj.list }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _membershipIndex_decorators, { kind: "method", name: "membershipIndex", static: false, private: false, access: { has: obj => "membershipIndex" in obj, get: obj => obj.membershipIndex }, metadata: _metadata }, null, _instanceExtraInitializers);
+            __esDecorate(this, null, _deleteBranch_decorators, { kind: "method", name: "deleteBranch", static: false, private: false, access: { has: obj => "deleteBranch" in obj, get: obj => obj.deleteBranch }, metadata: _metadata }, null, _instanceExtraInitializers);
+            __esDecorate(this, null, _restoreBranch_decorators, { kind: "method", name: "restoreBranch", static: false, private: false, access: { has: obj => "restoreBranch" in obj, get: obj => obj.restoreBranch }, metadata: _metadata }, null, _instanceExtraInitializers);
             __esDecorate(this, null, _fork_decorators, { kind: "method", name: "fork", static: false, private: false, access: { has: obj => "fork" in obj, get: obj => obj.fork }, metadata: _metadata }, null, _instanceExtraInitializers);
             if (_metadata) Object.defineProperty(this, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
         }
@@ -168,7 +175,8 @@ let ThreadMapService = (() => {
             const env_1 = { stack: [], error: void 0, hasError: false };
             try {
                 signal.throwIfAborted();
-                if (!this.requireRepository().hasSession(request.sessionId)) {
+                const snapshot = this.requireRepository().getForSession(request.sessionId);
+                if (snapshot === undefined || visibleThreadMapAncestor(snapshot, request.sessionId) !== request.sessionId) {
                     yield {};
                     return;
                 }
@@ -193,18 +201,19 @@ let ThreadMapService = (() => {
         async membershipIndex() {
             return this.requireRepository().membershipIndex();
         }
+        deleteBranch(request) {
+            return this.requireRepository().deleteBranch(request.sessionId, request.revision);
+        }
+        restoreBranch(request) {
+            return this.requireRepository().restoreBranch(request.sessionId);
+        }
         /** Fork one completed node and attach the resulting Session to its map. */
-        async fork(request) {
+        fork(request) {
+            return this.requireRepository().fork(request.parentSessionId, request.question, request.atSeq, current => this.createBranchSession(request, current));
+        }
+        async createBranchSession({ atSeq, parentSessionId }, current) {
             const env_2 = { stack: [], error: void 0, hasError: false };
             try {
-                const repository = this.requireRepository();
-                const current = repository.getForSession(request.parentSessionId);
-                if (current === undefined) {
-                    throw new Error(`ThreadMap parent Session "${request.parentSessionId}" is not enabled`);
-                }
-                let childSessionId;
-                const atSeq = request.atSeq;
-                let parentSessionId = request.parentSessionId;
                 // Inherited answers belong to the ancestor that originally answered them.
                 // Native forks preserve event sequences in the inherited prefix.
                 if (atSeq !== undefined) {
@@ -237,17 +246,13 @@ let ThreadMapService = (() => {
                         ...(source.header.cwd === undefined ? {} : { cwd: source.header.cwd }),
                         ...(source.header.agentPreset === undefined ? {} : { agentPreset: source.header.agentPreset }),
                     });
-                    childSessionId = created.sessionId;
+                    return { parentSessionId, childSessionId: created.sessionId };
                 }
-                else {
-                    const forked = await this.ctx.sessionController.fork({
-                        sessionId: parentSessionId,
-                        ...(atSeq === undefined ? {} : { atSeq }),
-                    });
-                    childSessionId = forked.sessionId;
-                }
-                const snapshot = await repository.attach(parentSessionId, childSessionId, request.question, atSeq);
-                return { childSessionId, snapshot };
+                const forked = await this.ctx.sessionController.fork({
+                    sessionId: parentSessionId,
+                    ...(atSeq === undefined ? {} : { atSeq }),
+                });
+                return { parentSessionId, childSessionId: forked.sessionId };
             }
             catch (e_3) {
                 env_2.error = e_3;

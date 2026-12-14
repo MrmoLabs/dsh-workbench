@@ -24,6 +24,16 @@ export declare const zh: {
     readonly 'zoom.in': "放大画布";
     readonly 'zoom.reset': "恢复 100% 缩放";
     readonly 'context.inheritance': "当前路径继承 {depth} 层历史；总 token 是路径累计，多步工具调用会重复携带当前上下文。";
+    readonly 'branch.deleteCurrent': "删除当前节点";
+    readonly 'branch.delete': "移到废纸篓";
+    readonly 'branch.cancel': "取消";
+    readonly 'branch.confirmNode': "将从图谱隐藏此节点。你可以从废纸篓恢复。";
+    readonly 'branch.confirmSubtree': "将从图谱隐藏此节点及其子分支，共 {count} 个节点。你可以从废纸篓恢复。";
+    readonly 'branch.trash': "废纸篓（{count}）";
+    readonly 'branch.restore': "恢复";
+    readonly 'branch.restoreLabel': "恢复“{question}”";
+    readonly 'branch.updateFailed': "图谱更新失败。请确认最新的分支状态后重试。";
+    readonly 'branch.deleted': "此节点已移到废纸篓，请先恢复再继续提问。";
     readonly 'branch.collapse': "折叠“{question}”的子分支";
     readonly 'branch.expand': "展开“{question}”的子分支";
     readonly 'branch.quote': "引用并分支";

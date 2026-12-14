@@ -108,6 +108,7 @@ export function flattenThreadMap(snapshot: ThreadMapSnapshot): readonly ThreadMa
   const nodes: ThreadMapNode[] = [{ sessionId: snapshot.map.rootSessionId, depth: 0 }]
   const visit = (parentSessionId: SessionId, depth: number): void => {
     for (const member of children.get(parentSessionId) ?? []) {
+      if (member.deletedAt !== undefined) continue
       nodes.push({
         sessionId: member.sessionId,
         parentSessionId,

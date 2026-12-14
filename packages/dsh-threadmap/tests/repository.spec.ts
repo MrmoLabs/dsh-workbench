@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
+import { visibleThreadMapAncestor } from '../src/branches.ts'
+import { flattenThreadMap } from '../src/client/model.ts'
 import {
   ThreadMapMembershipConflictError,
   ThreadMapRepository,
@@ -79,6 +81,63 @@ describe('ThreadMapRepository', () => {
       { sessionId: sid('root'), rootSessionId: sid('root') },
       { sessionId: sid('child'), rootSessionId: sid('root') },
     ] })
+  })
+
+  it('hides a persisted subtree and restores it without restoring earlier deletions', async () => {
+    const table = new MemoryTable()
+    const root = sid('root')
+    const a = sid('a')
+    const a1 = sid('a1')
+    const a2 = sid('a2')
+    const b = sid('b')
+    const repo = new ThreadMapRepository(table)
+    await repo.enable(root)
+    await repo.attach(root, a, 'Parent')
+    await repo.attach(a, a1, 'Child')
+    await repo.attach(a, a2, 'Previously deleted child')
+    const bothBranches = await repo.attach(root, b, 'Sibling')
+    const childDeleted = await repo.deleteBranch(a2, bothBranches.revision)
+    const deleted = await repo.deleteBranch(a, childDeleted.revision)
+
+    const reopened = new ThreadMapRepository(table)
+    expect(reopened.getForSession(a1)).toEqual(deleted)
+    expect(reopened.membershipIndex().entries.find(entry => entry.sessionId === a1)?.rootSessionId).toBe(root)
+    expect(flattenThreadMap(deleted).map(node => node.sessionId)).toEqual([root, b])
+    expect(visibleThreadMapAncestor(deleted, a1)).toBe(root)
+    expect(visibleThreadMapAncestor(deleted, a2)).toBe(root)
+    await expect(reopened.restoreBranch(a2)).rejects.toThrow('visible parent')
+
+    const restored = await reopened.restoreBranch(a)
+    expect(flattenThreadMap(restored).map(node => node.sessionId)).toEqual([root, a, a1, b])
+    expect(visibleThreadMapAncestor(restored, a2)).toBe(a)
+    const allRestored = await reopened.restoreBranch(a2)
+    expect(flattenThreadMap(allRestored).map(node => node.sessionId)).toEqual([root, a, a1, a2, b])
+    expect(await reopened.restoreBranch(a2)).toEqual(allRestored)
+  })
+
+  it('rejects root deletion and requires confirmation again if a fork changes the graph', async () => {
+    const repo = repository()
+    const root = sid('root')
+    const parent = sid('parent')
+    const child = sid('child')
+    await repo.enable(root)
+    const before = await repo.attach(root, parent, 'Parent')
+    await expect(repo.deleteBranch(root, before.revision)).rejects.toThrow('non-root node')
+    const fork = repo.fork(parent, 'Child', undefined, async () => ({ parentSessionId: parent, childSessionId: child }))
+    await expect(repo.deleteBranch(parent, before.revision)).rejects.toThrow('changed')
+    const { snapshot } = await fork
+    expect(snapshot.members.find(member => member.sessionId === child)?.question).toBe('Child')
+
+    const deleting = repo.deleteBranch(parent, snapshot.revision)
+    let created = false
+    const later = repo.fork(child, 'New child', undefined, async () => {
+      created = true
+      return { parentSessionId: child, childSessionId: sid('late') }
+    })
+    await expect(later).rejects.toThrow('deleted node')
+    expect(created).toBe(false)
+    const deleted = await deleting
+    expect(await repo.deleteBranch(parent, snapshot.revision)).toEqual(deleted)
   })
 
   it('refuses a child already claimed by any map', async () => {

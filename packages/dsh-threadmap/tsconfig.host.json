@@ -7,6 +7,7 @@
     "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
   },
   "files": [
+    "src/branches.ts",
     "src/index.ts",
     "src/domain.ts",
     "src/fork-policy.ts",

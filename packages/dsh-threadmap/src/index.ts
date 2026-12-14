@@ -6,12 +6,14 @@ import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-session-query'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { Domain, KvTable } from '@deepseek-ai/dsh-storage-domain'
+import { visibleThreadMapAncestor } from './branches.ts'
 import { threadMapDomainSpec } from './domain.ts'
 import { shouldCreateFreshChild } from './fork-policy.ts'
 import { readLatestReplyPreview } from './reply-preview.ts'
 import { ThreadMapRepository } from './repository.ts'
 import type {
   ThreadMapAggregate,
+  ThreadMapDeleteBranchRequest,
   ThreadMapEnableRequest,
   ThreadMapEnableValue,
   ThreadMapGetRequest,
@@ -100,7 +102,8 @@ export class ThreadMapService extends TypertRemoteService {
   @Remote({ mode: 'stream' })
   async *readReplyPreview(request: ThreadMapGetRequest, signal: AbortSignal): AsyncIterable<{ excerpt?: string }> {
     signal.throwIfAborted()
-    if (!this.requireRepository().hasSession(request.sessionId)) {
+    const snapshot = this.requireRepository().getForSession(request.sessionId)
+    if (snapshot === undefined || visibleThreadMapAncestor(snapshot, request.sessionId) !== request.sessionId) {
       yield {}
       return
     }
@@ -122,17 +125,28 @@ export class ThreadMapService extends TypertRemoteService {
     return this.requireRepository().membershipIndex()
   }
 
+  @Remote('deleteBranch')
+  deleteBranch(request: ThreadMapDeleteBranchRequest): Promise<ThreadMapSnapshot> {
+    return this.requireRepository().deleteBranch(request.sessionId, request.revision)
+  }
+
+  @Remote('restoreBranch')
+  restoreBranch(request: ThreadMapGetRequest): Promise<ThreadMapSnapshot> {
+    return this.requireRepository().restoreBranch(request.sessionId)
+  }
+
   /** Fork one completed node and attach the resulting Session to its map. */
   @Remote('fork')
-  async fork(request: ThreadMapForkRequest): Promise<ThreadMapForkValue> {
-    const repository = this.requireRepository()
-    const current = repository.getForSession(request.parentSessionId)
-    if (current === undefined) {
-      throw new Error(`ThreadMap parent Session "${request.parentSessionId}" is not enabled`)
-    }
-    let childSessionId
-    const atSeq = request.atSeq
-    let parentSessionId = request.parentSessionId
+  fork(request: ThreadMapForkRequest): Promise<ThreadMapForkValue> {
+    return this.requireRepository().fork(
+      request.parentSessionId,
+      request.question,
+      request.atSeq,
+      current => this.createBranchSession(request, current),
+    )
+  }
+
+  private async createBranchSession({ atSeq, parentSessionId }: ThreadMapForkRequest, current: ThreadMapSnapshot) {
     // Inherited answers belong to the ancestor that originally answered them.
     // Native forks preserve event sequences in the inherited prefix.
     if (atSeq !== undefined) {
@@ -154,21 +168,13 @@ export class ThreadMapService extends TypertRemoteService {
         ...(source.header.cwd === undefined ? {} : { cwd: source.header.cwd }),
         ...(source.header.agentPreset === undefined ? {} : { agentPreset: source.header.agentPreset }),
       })
-      childSessionId = created.sessionId
-    } else {
-      const forked = await this.ctx.sessionController.fork({
-        sessionId: parentSessionId,
-        ...(atSeq === undefined ? {} : { atSeq }),
-      })
-      childSessionId = forked.sessionId
+      return { parentSessionId, childSessionId: created.sessionId }
     }
-    const snapshot = await repository.attach(
-      parentSessionId,
-      childSessionId,
-      request.question,
-      atSeq,
-    )
-    return { childSessionId, snapshot }
+    const forked = await this.ctx.sessionController.fork({
+      sessionId: parentSessionId,
+      ...(atSeq === undefined ? {} : { atSeq }),
+    })
+    return { parentSessionId, childSessionId: forked.sessionId }
   }
 
   private requireRepository(): ThreadMapRepository {

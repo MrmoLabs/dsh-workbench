@@ -55,6 +55,8 @@ export function flattenThreadMap(snapshot) {
     const nodes = [{ sessionId: snapshot.map.rootSessionId, depth: 0 }];
     const visit = (parentSessionId, depth) => {
         for (const member of children.get(parentSessionId) ?? []) {
+            if (member.deletedAt !== undefined)
+                continue;
             nodes.push({
                 sessionId: member.sessionId,
                 parentSessionId,

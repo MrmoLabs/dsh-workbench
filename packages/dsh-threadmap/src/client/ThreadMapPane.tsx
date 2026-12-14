@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ThreadMapEnableValue, ThreadMapSnapshot } from '../types.ts'
+import { visibleThreadMapAncestor } from '../branches.ts'
+import type { ThreadMapDeleteBranchRequest, ThreadMapEnableValue, ThreadMapSnapshot } from '../types.ts'
 import {
   filterCollapsedThreadMapNodes,
   flattenThreadMap,
@@ -23,6 +24,8 @@ export interface ThreadMapPaneInjected {
   readonly replyPreviews: ReplyPreviewCache
   readonly enable: (sessionId: SessionId) => Promise<ThreadMapEnableValue>
   readonly open: (sessionId: SessionId) => Promise<void>
+  readonly deleteBranch: (request: ThreadMapDeleteBranchRequest) => Promise<void>
+  readonly restoreBranch: (sessionId: SessionId) => Promise<void>
   readonly ExportAction?: ComponentType<{ sessionId: SessionId }> | undefined
 }
 
@@ -53,7 +56,7 @@ export function ThreadMapPane(props: ThreadMapPaneProps): ReactNode {
   return <ThreadMapPaneContent key={sessionId} {...props} sessionId={sessionId} />
 }
 
-function ThreadMapPaneContent({ sessionId, model, load, replyPreviews, enable, open, ExportAction, t }: ThreadMapPaneProps & { sessionId: SessionId }): ReactNode {
+function ThreadMapPaneContent({ sessionId, model, load, replyPreviews, enable, open, deleteBranch, restoreBranch, ExportAction, t }: ThreadMapPaneProps & { sessionId: SessionId }): ReactNode {
   const initialSnapshot = model.get(sessionId)
   const subscribe = useCallback((listener: () => void) => model.subscribe(listener), [model])
   const getSnapshot = useCallback(() => model.get(sessionId), [model, sessionId])
@@ -104,10 +107,10 @@ function ThreadMapPaneContent({ sessionId, model, load, replyPreviews, enable, o
     )
   }
 
-  return <ThreadMapCanvas key={snapshot.map.id} {...{ sessionId, snapshot, model, open, replyPreviews, ExportAction, t }} />
+  return <ThreadMapCanvas key={snapshot.map.id} {...{ sessionId, snapshot, model, load, open, deleteBranch, restoreBranch, replyPreviews, ExportAction, t }} />
 }
 
-type ThreadMapCanvasProps = Pick<ThreadMapPaneProps, 'model' | 'open' | 'replyPreviews' | 'ExportAction' | 't'> & {
+type ThreadMapCanvasProps = Pick<ThreadMapPaneProps, 'model' | 'load' | 'open' | 'deleteBranch' | 'restoreBranch' | 'replyPreviews' | 'ExportAction' | 't'> & {
   readonly sessionId: SessionId
   readonly snapshot: ThreadMapSnapshot
 }
@@ -118,10 +121,34 @@ interface ReplyPreviewTarget {
   readonly trigger: 'pointer' | 'keyboard'
 }
 
-function ThreadMapCanvas({ sessionId, snapshot, model, open, replyPreviews, ExportAction, t }: ThreadMapCanvasProps): ReactNode {
+function ThreadMapCanvas({ sessionId, snapshot, model, load, open, deleteBranch, restoreBranch, replyPreviews, ExportAction, t }: ThreadMapCanvasProps): ReactNode {
   const mapId = snapshot.map.id
   const nodes = useMemo(() => flattenThreadMap(snapshot), [snapshot])
-  const activePath = useMemo(() => new Set(getThreadMapPath(snapshot, sessionId)), [sessionId, snapshot])
+  const activeSessionId = useMemo(() => visibleThreadMapAncestor(snapshot, sessionId), [sessionId, snapshot])
+  const activePath = useMemo(() => new Set(getThreadMapPath(snapshot, activeSessionId)), [activeSessionId, snapshot])
+  const [deleteTarget, setDeleteTarget] = useState<SessionId>()
+  const [trashOpen, setTrashOpen] = useState(false)
+  const [mutatingBranch, setMutatingBranch] = useState(false)
+  const [branchError, setBranchError] = useState(false)
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null)
+  const trashId = useId()
+  const targetIndex = nodes.findIndex(node => node.sessionId === deleteTarget)
+  const targetNode = nodes[targetIndex]
+  let deleteCount = 0
+  if (targetNode !== undefined) {
+    let end = targetIndex + 1
+    while (end < nodes.length && nodes[end]!.depth > targetNode.depth) end++
+    deleteCount = end - targetIndex
+  }
+  const deletedBranches = useMemo(() => {
+    const visibleIds = new Set(nodes.map(node => node.sessionId))
+    return snapshot.members.filter(member => member.deletedAt !== undefined
+      && visibleIds.has(member.parentSessionId ?? snapshot.map.rootSessionId))
+  }, [nodes, snapshot])
+
+  useEffect(() => {
+    if (deleteTarget !== undefined) cancelDeleteRef.current?.focus()
+  }, [deleteTarget])
   const [canvasState, setCanvasState] = useState<ThreadMapCanvasState>(() => {
     const saved = model.getCanvasState(mapId, readViewMode())
     return { ...saved, collapsed: new Set([...saved.collapsed].filter(id => !activePath.has(id))) }
@@ -142,7 +169,9 @@ function ThreadMapCanvas({ sessionId, snapshot, model, open, replyPreviews, Expo
   const drawn = useMemo(() => threadMapViewportContent(canvasIndex, viewport), [canvasIndex, viewport])
   const activePreview = previewTarget !== undefined && drawn.nodes.some(node => node.sessionId === previewTarget.sessionId)
     ? previewTarget : undefined
-  const activeLabel = nodes.find(node => node.sessionId === sessionId)?.question ?? t('root.label')
+  const currentNode = nodes.find(node => node.sessionId === sessionId)
+  const canDeleteCurrent = currentNode !== undefined && currentNode.depth > 0
+  const activeLabel = currentNode?.question ?? t('root.label')
   const parents = useMemo(() => new Set(nodes.map(node => node.parentSessionId)), [nodes])
 
   const persistCanvasState = (next: ThreadMapCanvasState): void => {
@@ -260,6 +289,28 @@ function ThreadMapCanvas({ sessionId, snapshot, model, open, replyPreviews, Expo
     measureViewport()
   }
 
+  const requestDelete = (target: SessionId): void => {
+    if (mutatingBranch || target === snapshot.map.rootSessionId) return
+    setPreviewTarget(undefined)
+    setBranchError(false)
+    setTrashOpen(false)
+    setDeleteTarget(target)
+  }
+
+  const updateBranch = async (operation: () => Promise<void>): Promise<void> => {
+    setMutatingBranch(true)
+    setBranchError(false)
+    try {
+      await operation()
+      setDeleteTarget(undefined)
+    } catch {
+      setBranchError(true)
+      await load(sessionId).catch(() => undefined)
+    } finally {
+      setMutatingBranch(false)
+    }
+  }
+
   const dismissPreview = (anchor: HTMLButtonElement, trigger: ReplyPreviewTarget['trigger']): void => {
     setPreviewTarget(current => current?.anchor === anchor && current.trigger === trigger ? undefined : current)
   }
@@ -339,6 +390,75 @@ function ThreadMapCanvas({ sessionId, snapshot, model, open, replyPreviews, Expo
             onClick={() => { persistCanvasState({ ...canvasState, zoom: Math.min(MAX_ZOOM, canvasState.zoom + ZOOM_STEP) }) }}
           >+</button>
         </div>
+        {(canDeleteCurrent || deletedBranches.length > 0) && (
+          <div style={styles.branchActions}>
+            {canDeleteCurrent && (
+              <button type="button" style={styles.button} disabled={mutatingBranch} onClick={() => requestDelete(sessionId)}>
+                {t('branch.deleteCurrent')}
+              </button>
+            )}
+            {deletedBranches.length > 0 && (
+              <button
+                type="button"
+                style={styles.button}
+                aria-expanded={trashOpen}
+                aria-controls={trashOpen ? trashId : undefined}
+                disabled={mutatingBranch}
+                onClick={() => {
+                  setTrashOpen(open => !open)
+                  setDeleteTarget(undefined)
+                  setBranchError(false)
+                }}
+              >
+                {t('branch.trash', { count: deletedBranches.length })}
+              </button>
+            )}
+          </div>
+        )}
+        {targetNode !== undefined && (
+          <div style={styles.branchPanel}>
+            <strong style={styles.branchQuestion}>{targetNode.question}</strong>
+            <div>{t(deleteCount > 1 ? 'branch.confirmSubtree' : 'branch.confirmNode', { count: deleteCount })}</div>
+            <div style={styles.branchActions}>
+              <button
+                ref={cancelDeleteRef}
+                type="button"
+                style={styles.button}
+                disabled={mutatingBranch}
+                onClick={() => { setDeleteTarget(undefined); setBranchError(false) }}
+              >
+                {t('branch.cancel')}
+              </button>
+              <button
+                type="button"
+                style={{ ...styles.button, ...styles.dangerButton }}
+                disabled={mutatingBranch}
+                onClick={() => { void updateBranch(() => deleteBranch({ sessionId: targetNode.sessionId, revision: snapshot.revision })) }}
+              >
+                {t('branch.delete')}
+              </button>
+            </div>
+          </div>
+        )}
+        {trashOpen && deletedBranches.length > 0 && (
+          <ul id={trashId} style={styles.trashList}>
+            {deletedBranches.map(branch => (
+              <li key={branch.sessionId} style={styles.trashItem}>
+                <span style={styles.branchQuestion} title={branch.question}>{branch.question}</span>
+                <button
+                  type="button"
+                  style={styles.button}
+                  aria-label={t('branch.restoreLabel', { question: branch.question })}
+                  disabled={mutatingBranch}
+                  onClick={() => { void updateBranch(() => restoreBranch(branch.sessionId)) }}
+                >
+                  {t('branch.restore')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {branchError && <div role="alert" style={styles.branchPanel}>{t('branch.updateFailed')}</div>}
         <div style={styles.contextNotice} role="note">
           {t('context.inheritance', { depth: activePath.size })} {t('canvas.hint')}
         </div>
@@ -423,6 +543,10 @@ function ThreadMapCanvas({ sessionId, snapshot, model, open, replyPreviews, Expo
               onBlur={event => { dismissPreview(event.currentTarget, 'keyboard') }}
               onClick={() => { setPreviewTarget(undefined); persistViewport(); void open(node.sessionId) }}
               onKeyDown={event => { onNodeKeyDown(event, node.sessionId) }}
+              onContextMenu={node.depth === 0 ? undefined : event => {
+                event.preventDefault()
+                requestDelete(node.sessionId)
+              }}
             >
               <span style={{ ...styles.nodeText, ...(canvasState.viewMode === 'compact' ? styles.compactNodeText : {}) }}>{label}</span>
             </button>
