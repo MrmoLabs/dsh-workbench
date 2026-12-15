@@ -1,14 +1,35 @@
 # DSH 多实例工作台
 
-这是一个用于维护 DeepSeek Harness（DSH）版本、补丁、插件和多实例运行的本地工作台，内置 ThreadMap 插件作为首个核心扩展。ThreadMap 将 DSH 对话组织成可分支、可回溯、可导航的问答树；工作台也可以继续登记其他 DSH 插件和版本组合。
+管理 DeepSeek Harness（DSH）的版本、补丁、插件和隔离实例。内置的 ThreadMap 把一段对话组织成问答树，可以回到历史节点继续提问，保留每个分支各自的上下文。
 
-[English](README.md) · [环境管理器完整说明](packages/dsh-environment-manager/README.zh.md) · [贡献指南](CONTRIBUTING.md)
+[English](README.md) · [下载 ThreadMap](https://github.com/MrmoLabs/dsh-workbench/releases/tag/threadmap-v0.1.0-alpha.1) · [环境管理器说明](packages/dsh-environment-manager/README.zh.md) · [贡献指南](CONTRIBUTING.md)
 
-已有 DSH Desktop `0.3.0-rc.2` 的用户可以直接使用 [ThreadMap Windows 安装包](packages/dsh-threadmap/DESKTOP.md)。
+![DSH Desktop 中的 ThreadMap。左栏保留根会话，中间显示当前分支的问答，右栏显示四个示例节点。](docs/screenshots/threadmap-desktop.png)
 
-## 为什么有这个项目
+## 为现有 DSH Desktop 安装 ThreadMap
 
-ThreadMap 依赖 DSH 提供的会话投影、分支操作和右侧面板扩展点，而不同 DSH 版本的接口并不完全相同。本项目把“精确 DSH 源码 + 对应补丁 + ThreadMap 插件 + 独立运行数据”作为一个可复现组合管理，避免覆盖全局 `dsh`，也避免升级时破坏仍可工作的旧实例。
+当前预发行包支持 **Windows x64 DSH Desktop `0.3.0-rc.2`**。刚安装 Desktop 时，先打开一次初始化 Profile，然后从应用菜单完全退出。
+
+**使用 ZIP**。从 [GitHub 预发行页](https://github.com/MrmoLabs/dsh-workbench/releases/tag/threadmap-v0.1.0-alpha.1) 下载 Windows ZIP 和 SHA-256 校验文件。解压后，从解压目录运行以下命令，并把路径改成你自己的 Desktop 安装位置。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-dsh-desktop-threadmap.ps1 -DesktopExe 'C:\Apps\DSH Desktop\DeepSeek Harness.exe'
+```
+
+**通过 Workbench 安装**。在[启动 Workbench](#快速开始)后，打开「源码与扩展目录 → 为本机 DSH Desktop 安装 ThreadMap」，填写 `DeepSeek Harness.exe` 路径，再点「从 GitHub 安装」。Workbench 会检测 Desktop 版本并校验同一份 ZIP 的 SHA-256。
+
+![Workbench 的 ThreadMap 安装入口，包含 Desktop 可执行文件路径、可选 DSH Home 和从 GitHub 安装按钮。](docs/screenshots/workbench-threadmap-install.png)
+
+安装后重新打开 Desktop，在会话右栏选择「开始 → ThreadMap」，为当前对话启用图谱。卸载、隔离安装和从源码构建见 [Desktop 安装与构建说明](packages/dsh-threadmap/DESKTOP.md)。
+
+## 为什么只安装插件还不够
+
+ThreadMap 本身是 DSH 插件。它用 DSH 的公开接口注册右栏图谱，并调用原生 Session 分支来继承祖先对话。以当前适配的 Desktop `0.3.0-rc.2` 为例，完整的三栏联动还需要在原版客户端里补上两个扩展点。
+
+- **原生输入框的发送目标**。图谱启用后，每次发送都应先从当前节点创建子 Session，再把这次提问和附件发到子 Session。原版 DSH 的分支 API 能创建 Session，原生输入框仍会把这次发送交给当前 Session。`ui-conversation` 补丁提供发送前选择目标的扩展点。
+- **原生左栏的会话呈现**。每个分支在 DSH 里都是独立的 Session。打开任意子节点时，左栏应只显示并高亮根会话。`ui-workspace` 补丁让 ThreadMap 提供这套呈现规则，同时保留所有 Session 数据。
+
+图谱、分支规则和数据仍由插件管理。Windows ZIP 通过 Desktop Profile 加载这两个适配过的客户端模块，并复用本机的 DSH Host。Workbench 则将精确的 DSH 版本、对应补丁和插件作为一套组合管理，让同一版本的行为可以复现。 [版本兼容与补丁说明](PATCH_NOTES.md#补丁提供的能力)
 
 ## 主要能力
 
@@ -92,8 +113,10 @@ create-portable-copy.cmd E:\DSH-Manager
 packages/dsh-threadmap/             ThreadMap 插件源码与可直接使用的运行文件
 packages/dsh-environment-manager/   本地环境管理器
 patches/                            各 DSH 精确版本的 ThreadMap 补丁
+docs/screenshots/                   README 中的界面截图
 scripts/                            兼容性检查、生成和便携复制脚本
 .github/workflows/ci.yml            管理器跨平台测试
+.github/workflows/threadmap-desktop.yml  Windows 独立安装包构建与验证
 ```
 
 ## 开发与验证
@@ -103,6 +126,8 @@ scripts/                            兼容性检查、生成和便携复制脚�
 ```powershell
 npm.cmd run manager:test
 ```
+
+独立安装包在 Windows runner 上从固定的 DSH 源码和 Desktop 发行版构建，并验证全新 Profile 的安装与卸载。 [ThreadMap Desktop 工作流](https://github.com/MrmoLabs/dsh-workbench/actions/workflows/threadmap-desktop.yml)
 
 ThreadMap 源码开发必须针对一个精确 DSH 版本进行。管理器测试可以在新 Clone 后直接运行；ThreadMap 的完整 `npm run check` 还需要 `.reference/deepseek-harness` 开发工具链，以及管理器下载的各目标版本源码和已构建实例依赖。先用管理器准备这些 DSH 基线，再设置 `DSH_TARGET_ROOT` 指向正在开发的目标源码并运行相应检查。该变量只指定类型/API 生成所用的源码，不会自动下载或准备其他版本的依赖；不要用另一个版本的 `.reference` 结果判断兼容性。
 

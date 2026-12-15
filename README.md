@@ -1,14 +1,35 @@
 # DSH Workbench
 
-A local workbench for managing DeepSeek Harness (DSH) releases, patches, plugins, and multiple isolated instances. It includes ThreadMap as its first built-in extension. ThreadMap turns DSH conversations into a branchable, navigable question-and-answer tree, while the workbench can also manage other DSH plugins and version combinations.
+A local workbench for managing DeepSeek Harness (DSH) releases, patches, plugins, and isolated instances. Its built-in ThreadMap plugin turns a conversation into a question-and-answer tree. Return to an earlier answer and explore another direction while preserving each branch's context.
 
-[简体中文](README.zh-CN.md) · [Manager guide](packages/dsh-environment-manager/README.md) · [Contributing](CONTRIBUTING.md)
+[简体中文](README.zh-CN.md) · [Download ThreadMap](https://github.com/MrmoLabs/dsh-workbench/releases/tag/threadmap-v0.1.0-alpha.1) · [Manager guide](packages/dsh-environment-manager/README.md) · [Contributing](CONTRIBUTING.md)
 
-[ThreadMap for DSH Desktop 0.3.0-rc.2](packages/dsh-threadmap/DESKTOP.md) can be installed directly from the Windows ZIP.
+![ThreadMap in DSH Desktop with the root session on the left, the selected branch in the center, and four example nodes on the right.](docs/screenshots/threadmap-desktop.png)
 
-## Why this repository exists
+## Install ThreadMap in DSH Desktop
 
-ThreadMap relies on DSH extension points for session projection, branch actions, and right-side panels. Those APIs can differ between DSH releases. This project manages an exact DSH source, its matching patch, the ThreadMap plugin, and isolated runtime data as one reproducible combination—without replacing a global `dsh` installation or breaking an older working instance during an upgrade.
+The current prerelease supports **DSH Desktop `0.3.0-rc.2` on Windows x64**. For a new Desktop installation, open it once to initialize its profile, then fully quit it from the app menu.
+
+**Install from the ZIP.** Download the Windows ZIP and its SHA-256 checksum from the [GitHub prerelease](https://github.com/MrmoLabs/dsh-workbench/releases/tag/threadmap-v0.1.0-alpha.1). Extract the ZIP and run this command from the extracted directory with your own Desktop executable path.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-dsh-desktop-threadmap.ps1 -DesktopExe 'C:\Apps\DSH Desktop\DeepSeek Harness.exe'
+```
+
+**Install through Workbench.** [Start Workbench](#quick-start) and open the **Source & extension catalog** (源码与扩展目录). Under the Desktop ThreadMap installer, enter the path to `DeepSeek Harness.exe` and select **Install from GitHub** (从 GitHub 安装). Workbench detects the Desktop version and checks the SHA-256 of the same ZIP.
+
+![The Workbench installation form with a Desktop executable field, an optional DSH Home field, and the Install from GitHub button.](docs/screenshots/workbench-threadmap-install.png)
+
+Reopen Desktop, choose **Guide → ThreadMap** in the conversation's right sidebar, and enable it for that conversation. See the [Desktop guide](packages/dsh-threadmap/DESKTOP.md) for removal, isolated installation, and build instructions.
+
+## Why the plugin alone is insufficient
+
+ThreadMap is a DSH plugin. It uses public APIs to add the map to the right sidebar and fork native sessions with their ancestor history. The full three-pane workflow on stock DSH Desktop `0.3.0-rc.2` needs two additional client extension points.
+
+- **Native composer routing.** With ThreadMap enabled, each send first creates a child session from the current node and delivers the prompt and attachments to that child. The stock fork API can create a session, while the composer still sends to the current session. The `ui-conversation` patch lets ThreadMap choose the target before sending.
+- **Native sidebar presentation.** Each branch is a separate DSH session. When a child is open, the left sidebar should show and highlight only the root conversation. The `ui-workspace` patch lets ThreadMap supply that presentation rule and keeps the underlying session data intact.
+
+The plugin owns the map, branching rules, and data. The Windows ZIP loads both patched client modules through the Desktop profile and reuses the installed DSH host. Workbench manages the exact DSH release, matching patch, and plugin as a reproducible combination. [Compatibility and patch details](PATCH_NOTES.md#补丁提供的能力)
 
 ## Highlights
 
@@ -84,8 +105,10 @@ The portable copy retains version registrations, patches, plugins, screenshots, 
 packages/dsh-threadmap/             ThreadMap source and ready-to-use runtime files
 packages/dsh-environment-manager/   Local environment manager
 patches/                            Exact-version ThreadMap patches for DSH
+docs/screenshots/                   Screenshots used in this README
 scripts/                            Compatibility, generation, and portable-copy tools
 .github/workflows/ci.yml            Cross-platform manager tests
+.github/workflows/threadmap-desktop.yml  Windows standalone package build and verification
 ```
 
 ## Development and verification
@@ -93,6 +116,8 @@ scripts/                            Compatibility, generation, and portable-copy
 ```powershell
 npm.cmd run manager:test
 ```
+
+The standalone package builds on a Windows runner from pinned DSH source and a fixed Desktop release. The workflow checks installation and removal in a fresh profile. [ThreadMap Desktop workflow](https://github.com/MrmoLabs/dsh-workbench/actions/workflows/threadmap-desktop.yml)
 
 ThreadMap source development must target one exact DSH release. Manager tests can run immediately after cloning. The full `npm run check` workflow also requires the `.reference/deepseek-harness` development toolchain, source checkouts for the supported DSH releases, and dependencies from built manager instances. Prepare those DSH baselines with the manager, then set `DSH_TARGET_ROOT` to the source being developed and run the relevant checks. This variable selects the source used for generated API types; it does not download or prepare dependencies for the other releases. Do not use a different `.reference` release as evidence of compatibility.
 
