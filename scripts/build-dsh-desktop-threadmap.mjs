@@ -10,8 +10,10 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
 const workspace = resolve(import.meta.dirname, '..')
-const desktopVersion = '0.3.0-rc.2'
-const dshCommit = '3c8592f5417a5cb74e52832ac656260f3a3b58ee'
+const desktopSourceCommits = new Map([
+  ['0.3.0-rc.2', '3c8592f5417a5cb74e52832ac656260f3a3b58ee'],
+  ['0.3.0-rc.3', '181d6850adc0aee018af2e4d66def7f42f23e3be'],
+])
 const patch = join(workspace, 'patches/dsh-0.3.0-rc.1-threadmap-hooks.patch')
 const modules = ['ui-conversation', 'ui-workspace']
 const toolSources = [
@@ -67,9 +69,10 @@ function extractDesktopModules(archive, target) {
     const anchor = 'dsh/node_modules/@deepseek-ai/dsh/package.json'
     const manifest = entryAt(anchor)
     assert(manifest && !manifest.unpacked, 'Desktop archive is missing the DSH runtime manifest')
-    assert.equal(JSON.parse(read(manifest.size, fileBase + Number(manifest.offset))).version, desktopVersion,
-      `Use an installed DSH Desktop ${desktopVersion} as the build input`)
+    const { version } = JSON.parse(read(manifest.size, fileBase + Number(manifest.offset)))
+    assert(desktopSourceCommits.has(version), `No ThreadMap build is configured for DSH Desktop ${version}`)
     copy(entryAt('dsh/node_modules'), 'dsh/node_modules', target)
+    return version
   } finally {
     closeSync(fd)
   }
@@ -97,10 +100,8 @@ function buildPlugin(scratch) {
   return { source, lib: join(plugin, 'lib') }
 }
 
-async function buildDesktopClients(scratch, source, buildDeps, archive, overlay) {
-  const project = join(scratch, 'desktop-build')
+async function buildDesktopClients(project, source, buildDeps, desktopVersion, overlay) {
   const dependencies = join(project, 'node_modules')
-  extractDesktopModules(archive, dependencies)
   const editorDeps = join(source, 'packages/client/ui-conversation/node_modules')
   for (const name of ['tsdown', 'lightningcss', 'clsx', 'lexical',
     '@lexical/history', '@lexical/plain-text', '@lexical/text', '@lexical/utils']) {
@@ -128,7 +129,7 @@ async function buildDesktopClients(scratch, source, buildDeps, archive, overlay)
   }
 
   // Keep git apply rooted at the staged Desktop files in a regular Git clone, too.
-  const env = { ...process.env, GIT_CEILING_DIRECTORIES: scratch }
+  const env = { ...process.env, GIT_CEILING_DIRECTORIES: dirname(project) }
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[key]
   run('git', ['apply', '--check', patch], project, { env })
   run('git', ['apply', patch], project, { env })
@@ -178,16 +179,19 @@ const desktop = resolve(values['desktop-exe'])
 assert(existsSync(desktop), `Desktop executable not found: ${desktop}`)
 const archive = join(dirname(desktop), 'resources/app.asar')
 const source = resolve(values['dsh-source'])
-if (existsSync(join(source, '.git'))) {
-  const commit = run('git', ['-C', source, 'rev-parse', 'HEAD'], workspace, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
-  assert.equal(commit.trim(), dshCommit, `Use DSH source at ${dshCommit}`)
-}
 for (const entry of toolSources) assert(existsSync(join(source, entry)), `Missing DSH build input ${entry}`)
 const buildDeps = resolve(values['build-deps'] ?? join(source, 'node_modules'))
 const output = resolve(values['output-dir'] ?? join(workspace, '.runtime/threadmap-desktop-release'))
 mkdirSync(output, { recursive: true })
 const scratch = mkdtempSync(join(output, '.threadmap-build-'))
 try {
+  const desktopBuild = join(scratch, 'desktop-build')
+  const desktopVersion = extractDesktopModules(archive, join(desktopBuild, 'node_modules'))
+  if (existsSync(join(source, '.git'))) {
+    const expectedCommit = desktopSourceCommits.get(desktopVersion)
+    const commit = run('git', ['-C', source, 'rev-parse', 'HEAD'], workspace, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+    assert.equal(commit.trim(), expectedCommit, `Use DSH ${desktopVersion} source at ${expectedCommit}`)
+  }
   const bundle = join(scratch, 'bundle')
   const overlay = join(bundle, 'overlay')
   const plugin = join(overlay, 'threadmap')
@@ -201,7 +205,7 @@ try {
     recursive: true,
     filter: path => !path.endsWith('.tsbuildinfo'),
   })
-  const stockClients = await buildDesktopClients(scratch, source, buildDeps, archive, overlay)
+  const stockClients = await buildDesktopClients(desktopBuild, source, buildDeps, desktopVersion, overlay)
   const { version, name } = readJson(join(plugin, 'package.json'))
   const release = { format: 1, name, version, desktopVersion, stockClients }
   writeJson(join(overlay, 'release.json'), release)

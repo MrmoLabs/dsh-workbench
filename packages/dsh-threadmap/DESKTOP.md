@@ -1,4 +1,4 @@
-# ThreadMap for DSH Desktop 0.3.0-rc.2
+# ThreadMap for DSH Desktop on Windows
 
 ## 安装 / Install
 
@@ -6,9 +6,9 @@
 
 Download the ZIP from the [ThreadMap GitHub prerelease](https://github.com/MrmoLabs/dsh-workbench/releases/tag/threadmap-v0.1.0-alpha.1). On Windows, the Workbench source and extensions catalog can also download and verify the same ZIP for an existing Desktop installation.
 
-安装只需要 ZIP 和 Windows DSH Desktop `0.3.0-rc.2`。如果是刚安装的 Desktop，先打开一次来初始化 Profile，然后从菜单完全退出。将 ZIP 解压到任意目录，从该目录运行下面的 PowerShell 命令，并把 `-DesktopExe` 改成你机器上的 `DeepSeek Harness.exe` 路径。
+安装只需要 ZIP 和与 ZIP 文件名版本一致的 Windows DSH Desktop。公开预发行 ZIP 对应 `0.3.0-rc.2`，源码可构建 `0.3.0-rc.2` 和 `0.3.0-rc.3` 的独立 ZIP。刚安装的 Desktop 需要打开一次来初始化 Profile，然后从菜单完全退出。将 ZIP 解压到任意目录，从该目录运行下面的 PowerShell 命令，并把 `-DesktopExe` 改成你机器上的 `DeepSeek Harness.exe` 路径。
 
-Installation requires the ZIP and DSH Desktop `0.3.0-rc.2` for Windows. If this is a new Desktop installation, open the app once to initialize its profile, then fully quit it from the menu. Extract the ZIP and run the command below from the extracted directory with `-DesktopExe` set to your installed `DeepSeek Harness.exe`.
+Installation requires the ZIP and the Windows DSH Desktop version in its filename. The public prerelease ZIP targets `0.3.0-rc.2`. Source builds can produce a standalone ZIP for `0.3.0-rc.2` or `0.3.0-rc.3`. Open a new Desktop installation once to initialize its profile, then fully quit it from the menu. Extract the ZIP and run the command below from the extracted directory with `-DesktopExe` set to your installed `DeepSeek Harness.exe`.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-dsh-desktop-threadmap.ps1 -DesktopExe 'D:\Program\DSHDesktop\DeepSeek Harness.exe'
@@ -28,12 +28,17 @@ The installer checks the installed version and both stock client modules, backs 
 
 ## 构建 / Build
 
-在 `dsh-workbench` 源码目录运行下面的命令。先按仓库开发说明准备 ThreadMap 的 `.reference/deepseek-harness` 工具链和插件依赖。`--dsh-source` 指向 DSH `0.3.0-rc.2` 源码，精确提交为 `3c8592f5417a5cb74e52832ac656260f3a3b58ee`。在该源码目录执行 `pnpm install --frozen-lockfile`，准备客户端编译工具和 Lexical 等编辑器依赖。也可以用 `--build-deps` 指定已准备好的 `node_modules` 目录。
+在 `dsh-workbench` 源码目录运行下面的命令。先按仓库开发说明准备 ThreadMap 的 `.reference/deepseek-harness` 工具链和插件依赖。`--dsh-source` 指向与 Desktop 匹配的 DSH 源码，精确提交见下表。在该源码目录执行 `pnpm install --frozen-lockfile`，准备客户端编译工具和 Lexical 等编辑器依赖。也可以用 `--build-deps` 指定已准备好的 `node_modules` 目录。
 
-Run the following command from the `dsh-workbench` checkout. Prepare the ThreadMap `.reference/deepseek-harness` development toolchain and plugin dependencies as described in the repository's development instructions. `--dsh-source` points to DSH `0.3.0-rc.2` source at commit `3c8592f5417a5cb74e52832ac656260f3a3b58ee`. Run `pnpm install --frozen-lockfile` in that checkout to install the build tools and editor dependencies, or pass a prepared `node_modules` directory via `--build-deps`.
+Run the following command from the `dsh-workbench` checkout. Prepare the ThreadMap `.reference/deepseek-harness` development toolchain and plugin dependencies as described in the repository's development instructions. Point `--dsh-source` to the DSH source matching the Desktop version in the table below. Run `pnpm install --frozen-lockfile` in that checkout to install the build tools and editor dependencies, or pass a prepared `node_modules` directory via `--build-deps`.
+
+| Desktop | DSH source commit |
+| --- | --- |
+| `0.3.0-rc.2` | `3c8592f5417a5cb74e52832ac656260f3a3b58ee` |
+| `0.3.0-rc.3` | `181d6850adc0aee018af2e4d66def7f42f23e3be` |
 
 ```powershell
-npm.cmd run threadmap:desktop:build -- --desktop-exe 'D:\Program\DSHDesktop\DeepSeek Harness.exe' --dsh-source 'D:\src\deepseek-harness-0.3.0-rc.2'
+npm.cmd run threadmap:desktop:build -- --desktop-exe 'D:\Program\DSHDesktop\DeepSeek Harness.exe' --dsh-source 'D:\src\deepseek-harness-0.3.0-rc.3'
 ```
 
 默认输出到 `.runtime/threadmap-desktop-release/`。ZIP 文件名同时带 ThreadMap 和 DSH Desktop 版本，并附有 `.sha256` 校验文件。可用 `--output-dir` 指定输出目录。
