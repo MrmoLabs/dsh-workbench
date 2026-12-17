@@ -1,6 +1,6 @@
 {
   "name": "dsh-threadmap",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "description": "Branch, explore, and navigate DSH conversations as an immutable question-and-answer tree.",
   "type": "module",
   "main": "lib/index.js",

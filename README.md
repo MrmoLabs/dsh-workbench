@@ -8,28 +8,33 @@ A local workbench for managing DeepSeek Harness (DSH) releases, patches, plugins
 
 ## Install ThreadMap in DSH Desktop
 
-The public ZIP supports **DSH Desktop `0.3.0-rc.2` on Windows x64**. Open a new Desktop installation once to initialize its profile.
+Paste one command into Windows PowerShell to install, upgrade, or uninstall. The script locates `DeepSeek Harness.exe`, reads the installed Desktop version, and verifies the matching public ZIP before installing. Open a new Desktop installation once to initialize its profile. Fully quit Desktop from the app menu before running a command.
 
-### Install from the ZIP
+### One-line PowerShell setup
 
-1. Fully quit DSH Desktop from the app menu. Download and extract the ZIP. [Download the Windows ZIP](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip) · [SHA-256 checksum](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip.sha256)
-2. Open the extracted folder, type `powershell` into the File Explorer address bar, and press Enter. Paste the whole block below and press Enter, then select `DeepSeek Harness.exe` in the window that opens. To locate it, use **Open file location** on the Desktop shortcut.
+- Install
 
-   ```powershell
-   Add-Type -AssemblyName System.Windows.Forms
-   $desktopPicker = New-Object System.Windows.Forms.OpenFileDialog
-   $desktopPicker.Filter = 'DeepSeek Harness.exe|DeepSeek Harness.exe'
-   if ($desktopPicker.ShowDialog() -eq 'OK') {
-       powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-dsh-desktop-threadmap.ps1 -DesktopExe $desktopPicker.FileName
-   }
-   $desktopPicker.Dispose()
-   ```
+  ```powershell
+  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-workbench/main/scripts/threadmap-desktop.ps1'))) Install
+  ```
 
-3. After you see `check completed`, reopen Desktop. In a conversation's right sidebar, choose **Guide → ThreadMap → Enable for this conversation**. Send a message to see a child node appear.
+- Upgrade to the latest ThreadMap release for the installed Desktop version
+
+  ```powershell
+  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-workbench/main/scripts/threadmap-desktop.ps1'))) Upgrade
+  ```
+
+- Uninstall and keep the conversation data
+
+  ```powershell
+  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-workbench/main/scripts/threadmap-desktop.ps1'))) Uninstall
+  ```
+
+Reopen Desktop and choose **Guide → ThreadMap → Enable for this conversation** in the right sidebar. Send a message to see a child node appear. Public ZIPs support **DSH Desktop `0.3.0-rc.2` and `0.3.0-rc.3` on Windows x64**. [ZIPs and checksums](https://github.com/MrmoLabs/dsh-workbench/releases) · [Manual ZIP installation, paths, and local packages](packages/dsh-threadmap/DESKTOP.md)
 
 ### Install through Workbench
 
-Quit DSH Desktop. In Workbench, open the **Source & extension catalog** (源码与扩展目录), paste the path to `DeepSeek Harness.exe` into the Desktop ThreadMap installer, and select **Install from GitHub** (从 GitHub 安装). Workbench detects your Desktop version, downloads the same ZIP, and checks its SHA-256. When Workbench confirms installation, reopen Desktop and enable ThreadMap in the conversation's right sidebar. [Start Workbench](#quick-start)
+The Workbench installer supports Desktop `0.3.0-rc.2`. Quit Desktop, open the **Source & extension catalog** (源码与扩展目录), paste the path to `DeepSeek Harness.exe` into the installer, and select **Install from GitHub** (从 GitHub 安装). When installation finishes, reopen Desktop and enable ThreadMap in the right sidebar. [Start Workbench](#quick-start)
 
 ![The Workbench installation form with a Desktop executable field, an optional DSH Home field, and the Install from GitHub button.](docs/screenshots/workbench-threadmap-install.png)
 

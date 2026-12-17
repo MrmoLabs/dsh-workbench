@@ -8,28 +8,35 @@
 
 ## 为现有 DSH Desktop 安装 ThreadMap
 
-公开 ZIP 适用于 **Windows x64 DSH Desktop `0.3.0-rc.2`**。刚装好 Desktop 的用户先打开一次，让它初始化 Profile。
+在 Windows PowerShell 粘贴一行即可安装、升级或卸载。脚本会查找 `DeepSeek Harness.exe`，读取本机 Desktop 的版本，并下载校验与该版本匹配的公开安装包。首次安装前先打开 Desktop 一次，让它初始化 Profile。运行任何一条命令前，请从应用菜单完全退出 Desktop。
 
-### 直接安装
+### 一行 PowerShell
 
-1. 从应用菜单完全退出 DSH Desktop，下载并解压安装包。 [下载 Windows ZIP](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip) · [SHA-256 校验文件](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip.sha256)
-2. 打开解压后的文件夹，在资源管理器地址栏输入 `powershell` 并回车。粘贴下面整段命令并回车，然后在弹窗里选中 `DeepSeek Harness.exe`。可从 Desktop 快捷方式的「打开文件所在的位置」找到它。
+按需复制一行。
 
-   ```powershell
-   Add-Type -AssemblyName System.Windows.Forms
-   $desktopPicker = New-Object System.Windows.Forms.OpenFileDialog
-   $desktopPicker.Filter = 'DeepSeek Harness.exe|DeepSeek Harness.exe'
-   if ($desktopPicker.ShowDialog() -eq 'OK') {
-       powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-dsh-desktop-threadmap.ps1 -DesktopExe $desktopPicker.FileName
-   }
-   $desktopPicker.Dispose()
-   ```
+- 安装
 
-3. 看到 `check completed` 后，重新打开 Desktop，在会话右栏点「开始 → ThreadMap → 为当前对话启用」。再发一条消息，图谱就会出现子节点。
+  ```powershell
+  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-workbench/main/scripts/threadmap-desktop.ps1'))) Install
+  ```
+
+- 升级到与本机 Desktop 匹配的最新 ThreadMap
+
+  ```powershell
+  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-workbench/main/scripts/threadmap-desktop.ps1'))) Upgrade
+  ```
+
+- 卸载，保留会话数据
+
+  ```powershell
+  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-workbench/main/scripts/threadmap-desktop.ps1'))) Uninstall
+  ```
+
+安装完成后重新打开 Desktop，在会话右栏点「开始 → ThreadMap → 为当前对话启用」。再发一条消息，图谱就会出现子节点。公开 ZIP 支持 Windows x64 DSH Desktop **`0.3.0-rc.2` 和 `0.3.0-rc.3`**。 [安装包与校验文件](https://github.com/MrmoLabs/dsh-workbench/releases) · [手动 ZIP 安装、指定路径和本地包](packages/dsh-threadmap/DESKTOP.md)
 
 ### 已在使用 Workbench
 
-退出 DSH Desktop，在 Workbench 打开「源码与扩展目录 → 为本机 DSH Desktop 安装 ThreadMap」，粘贴 `DeepSeek Harness.exe` 的路径，点「从 GitHub 安装」。Workbench 会检测 Desktop 版本，并下载和校验同一份 ZIP。看到安装成功的提示后，重新打开 Desktop，在会话右栏启用 ThreadMap。 [启动 Workbench](#快速开始)
+Workbench 的图形安装入口支持 Desktop `0.3.0-rc.2`。退出 Desktop 后，在「源码与扩展目录 → 为本机 DSH Desktop 安装 ThreadMap」里粘贴 `DeepSeek Harness.exe` 的路径，点「从 GitHub 安装」。完成后重新打开 Desktop，在会话右栏启用 ThreadMap。 [启动 Workbench](#快速开始)
 
 ![Workbench 的 ThreadMap 安装入口，包含 Desktop 可执行文件路径、可选 DSH Home 和从 GitHub 安装按钮。](docs/screenshots/workbench-threadmap-install.png)
 

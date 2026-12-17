@@ -2,9 +2,26 @@
 
 ## 安装 / Install
 
-公开安装包适用于 **Windows x64 DSH Desktop `0.3.0-rc.2`**。从源码构建时，ZIP 对应的 Desktop 版本以文件名为准。 [下载 Windows ZIP](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip) · [SHA-256 校验文件](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip.sha256)
+中英文 README 提供安装、升级和卸载的一行 PowerShell 命令。脚本会自动查找 Desktop。如果发现多个安装，可加 `-DesktopExe 'D:\Program\DSHDesktop\DeepSeek Harness.exe'`。使用独立 Profile 时可加 `-DshHome 'D:\DSH-ThreadMap-Test'`。 [一行 PowerShell](https://github.com/MrmoLabs/dsh-workbench/blob/main/README.zh-CN.md#一行-powershell)
 
-The public ZIP supports **DSH Desktop `0.3.0-rc.2` on Windows x64**. For a source build, use the Desktop version that appears in the resulting ZIP filename. [Download the Windows ZIP](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip) · [SHA-256 checksum](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip.sha256)
+The README has one-line commands for installation, upgrades, and removal. Use `-DesktopExe` to choose a specific installation and `-DshHome` to choose an isolated profile. [One-line PowerShell setup](https://github.com/MrmoLabs/dsh-workbench/blob/main/README.md#one-line-powershell-setup)
+
+有与本机 Desktop 匹配的本地构建 ZIP 时，把 ZIP 和同名 `.zip.sha256` 放在同一文件夹，然后从仓库运行以下命令。升级时把 `Install` 改成 `Upgrade`。
+
+For a locally built ZIP matching your Desktop version, keep the ZIP and its `.zip.sha256` file together and run the command below from the repository. Use `Upgrade` to update an existing installation.
+
+```powershell
+& .\scripts\threadmap-desktop.ps1 Install -Package 'D:\Downloads\dsh-threadmap-0.1.0-alpha.2-desktop-0.3.0-rc.3-windows.zip'
+```
+
+### 手动安装 ZIP / Install the ZIP manually
+
+按本机 Desktop 版本下载 Windows x64 ZIP。 For manual installation, choose the Windows x64 ZIP matching your Desktop version.
+
+| DSH Desktop | ThreadMap | ZIP | SHA-256 |
+| --- | --- | --- | --- |
+| `0.3.0-rc.3` | `0.1.0-alpha.2` | [下载 / Download](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.2/dsh-threadmap-0.1.0-alpha.2-desktop-0.3.0-rc.3-windows.zip) | [校验 / Checksum](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.2/dsh-threadmap-0.1.0-alpha.2-desktop-0.3.0-rc.3-windows.zip.sha256) |
+| `0.3.0-rc.2` | `0.1.0-alpha.1` | [下载 / Download](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip) | [校验 / Checksum](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip.sha256) |
 
 首次使用 Desktop 时先打开一次，初始化 Profile 后从应用菜单完全退出。解压 ZIP，打开解压后的文件夹，在资源管理器地址栏输入 `powershell` 并回车。粘贴下面整段命令，然后在弹窗里选中 `DeepSeek Harness.exe`。
 
@@ -20,9 +37,9 @@ if ($desktopPicker.ShowDialog() -eq 'OK') {
 $desktopPicker.Dispose()
 ```
 
-已在使用 Workbench 的用户可以打开「源码与扩展目录」，在「为本机 DSH Desktop 安装 ThreadMap」中填写 Desktop 路径，由 Workbench 下载并校验同一份公开安装包。
+使用 Desktop `0.3.0-rc.2` 的用户也可以从 Workbench 的「源码与扩展目录」安装。
 
-If you already use Workbench, open its source and extensions catalog and enter the executable path in the ThreadMap installer. Workbench downloads and verifies the same public ZIP.
+For Desktop `0.3.0-rc.2`, installation is also available in the Workbench source and extensions catalog.
 
 ### 指定路径或隔离 Profile / Explicit path or isolated profile
 
