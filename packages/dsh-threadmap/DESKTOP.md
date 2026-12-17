@@ -2,21 +2,41 @@
 
 ## 安装 / Install
 
-在 [ThreadMap GitHub 预发行版](https://github.com/MrmoLabs/dsh-workbench/releases/tag/threadmap-v0.1.0-alpha.1) 下载 ZIP。已启动 Workbench 的 Windows 用户也可以打开「源码与扩展目录」，在「为本机 DSH Desktop 安装 ThreadMap」中填写 Desktop 路径，由 Workbench 下载并校验同一份安装包。
+公开安装包适用于 **Windows x64 DSH Desktop `0.3.0-rc.2`**。从源码构建时，ZIP 对应的 Desktop 版本以文件名为准。 [下载 Windows ZIP](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip) · [SHA-256 校验文件](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip.sha256)
 
-Download the ZIP from the [ThreadMap GitHub prerelease](https://github.com/MrmoLabs/dsh-workbench/releases/tag/threadmap-v0.1.0-alpha.1). On Windows, the Workbench source and extensions catalog can also download and verify the same ZIP for an existing Desktop installation.
+The public ZIP supports **DSH Desktop `0.3.0-rc.2` on Windows x64**. For a source build, use the Desktop version that appears in the resulting ZIP filename. [Download the Windows ZIP](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip) · [SHA-256 checksum](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip.sha256)
 
-安装只需要 ZIP 和与 ZIP 文件名版本一致的 Windows DSH Desktop。公开预发行 ZIP 对应 `0.3.0-rc.2`，源码可构建 `0.3.0-rc.2` 和 `0.3.0-rc.3` 的独立 ZIP。刚安装的 Desktop 需要打开一次来初始化 Profile，然后从菜单完全退出。将 ZIP 解压到任意目录，从该目录运行下面的 PowerShell 命令，并把 `-DesktopExe` 改成你机器上的 `DeepSeek Harness.exe` 路径。
+首次使用 Desktop 时先打开一次，初始化 Profile 后从应用菜单完全退出。解压 ZIP，打开解压后的文件夹，在资源管理器地址栏输入 `powershell` 并回车。粘贴下面整段命令，然后在弹窗里选中 `DeepSeek Harness.exe`。
 
-Installation requires the ZIP and the Windows DSH Desktop version in its filename. The public prerelease ZIP targets `0.3.0-rc.2`. Source builds can produce a standalone ZIP for `0.3.0-rc.2` or `0.3.0-rc.3`. Open a new Desktop installation once to initialize its profile, then fully quit it from the menu. Extract the ZIP and run the command below from the extracted directory with `-DesktopExe` set to your installed `DeepSeek Harness.exe`.
+Open a new Desktop installation once to initialize its profile, then fully quit it from the app menu. Extract the ZIP, open the extracted folder, and type `powershell` into the File Explorer address bar. Paste the block below, then select `DeepSeek Harness.exe` in the window that opens.
+
+```powershell
+Add-Type -AssemblyName System.Windows.Forms
+$desktopPicker = New-Object System.Windows.Forms.OpenFileDialog
+$desktopPicker.Filter = 'DeepSeek Harness.exe|DeepSeek Harness.exe'
+if ($desktopPicker.ShowDialog() -eq 'OK') {
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-dsh-desktop-threadmap.ps1 -DesktopExe $desktopPicker.FileName
+}
+$desktopPicker.Dispose()
+```
+
+已在使用 Workbench 的用户可以打开「源码与扩展目录」，在「为本机 DSH Desktop 安装 ThreadMap」中填写 Desktop 路径，由 Workbench 下载并校验同一份公开安装包。
+
+If you already use Workbench, open its source and extensions catalog and enter the executable path in the ThreadMap installer. Workbench downloads and verifies the same public ZIP.
+
+### 指定路径或隔离 Profile / Explicit path or isolated profile
+
+从解压后的目录运行以下命令，将 `-DesktopExe` 改为本机路径。隔离安装时另加 `-DshHome 'D:\DSH-ThreadMap-Test'`，并在初始化和启动 Desktop 时使用同一个 `DSH_HOME`。
+
+Run the following command from the extracted folder with your own executable path. For an isolated installation, add `-DshHome 'D:\DSH-ThreadMap-Test'` and use that same `DSH_HOME` when initializing and launching Desktop.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-dsh-desktop-threadmap.ps1 -DesktopExe 'D:\Program\DSHDesktop\DeepSeek Harness.exe'
 ```
 
-重新打开 Desktop，在会话右侧栏选择「开始 → ThreadMap」。隔离安装时，初始化和启动 Desktop 都要使用同一个 `DSH_HOME`，安装时加 `-DshHome 'D:\DSH-ThreadMap-Test'` 指向该目录。
+看到 `check completed` 后重新打开 Desktop，在会话右侧栏选择「开始 → ThreadMap → 为当前对话启用」。
 
-Reopen Desktop and choose **Guide → ThreadMap** in the right sidebar. For an isolated installation, use the same `DSH_HOME` when you initialize and launch Desktop, and pass that directory to the installer with `-DshHome 'D:\DSH-ThreadMap-Test'`.
+After you see `check completed`, reopen Desktop and choose **Guide → ThreadMap → Enable for this conversation** in the conversation's right sidebar.
 
 安装器校验已安装的版本和两个原始客户端模块，备份 Desktop Profile，随后绑定当前安装的 Host 模块。安装校验失败时恢复旧的插件配置。升级 DSH Desktop 前可用下方命令卸载适配包，ThreadMap 会话数据保留在原来的 DSH Home 中。
 

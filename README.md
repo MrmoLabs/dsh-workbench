@@ -2,25 +2,38 @@
 
 A local workbench for managing DeepSeek Harness (DSH) releases, patches, plugins, and isolated instances. Its built-in ThreadMap plugin turns a conversation into a question-and-answer tree. Return to an earlier answer and explore another direction while preserving each branch's context.
 
-[简体中文](README.zh-CN.md) · [Download ThreadMap](https://github.com/MrmoLabs/dsh-workbench/releases/tag/threadmap-v0.1.0-alpha.1) · [Manager guide](packages/dsh-environment-manager/README.md) · [Contributing](CONTRIBUTING.md)
+[简体中文](README.zh-CN.md) · [Install ThreadMap](#install-threadmap-in-dsh-desktop) · [Manager guide](packages/dsh-environment-manager/README.md) · [Contributing](CONTRIBUTING.md)
 
 ![ThreadMap in DSH Desktop with the root session on the left, the selected branch in the center, and four example nodes on the right.](docs/screenshots/threadmap-desktop.png)
 
 ## Install ThreadMap in DSH Desktop
 
-The current prerelease supports **DSH Desktop `0.3.0-rc.2` on Windows x64**. For a new Desktop installation, open it once to initialize its profile, then fully quit it from the app menu.
+The public ZIP supports **DSH Desktop `0.3.0-rc.2` on Windows x64**. Open a new Desktop installation once to initialize its profile.
 
-**Install from the ZIP.** Download the Windows ZIP and its SHA-256 checksum from the [GitHub prerelease](https://github.com/MrmoLabs/dsh-workbench/releases/tag/threadmap-v0.1.0-alpha.1). Extract the ZIP and run this command from the extracted directory with your own Desktop executable path.
+### Install from the ZIP
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-dsh-desktop-threadmap.ps1 -DesktopExe 'C:\Apps\DSH Desktop\DeepSeek Harness.exe'
-```
+1. Fully quit DSH Desktop from the app menu. Download and extract the ZIP. [Download the Windows ZIP](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip) · [SHA-256 checksum](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip.sha256)
+2. Open the extracted folder, type `powershell` into the File Explorer address bar, and press Enter. Paste the whole block below and press Enter, then select `DeepSeek Harness.exe` in the window that opens. To locate it, use **Open file location** on the Desktop shortcut.
 
-**Install through Workbench.** [Start Workbench](#quick-start) and open the **Source & extension catalog** (源码与扩展目录). Under the Desktop ThreadMap installer, enter the path to `DeepSeek Harness.exe` and select **Install from GitHub** (从 GitHub 安装). Workbench detects the Desktop version and checks the SHA-256 of the same ZIP.
+   ```powershell
+   Add-Type -AssemblyName System.Windows.Forms
+   $desktopPicker = New-Object System.Windows.Forms.OpenFileDialog
+   $desktopPicker.Filter = 'DeepSeek Harness.exe|DeepSeek Harness.exe'
+   if ($desktopPicker.ShowDialog() -eq 'OK') {
+       powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-dsh-desktop-threadmap.ps1 -DesktopExe $desktopPicker.FileName
+   }
+   $desktopPicker.Dispose()
+   ```
+
+3. After you see `check completed`, reopen Desktop. In a conversation's right sidebar, choose **Guide → ThreadMap → Enable for this conversation**. Send a message to see a child node appear.
+
+### Install through Workbench
+
+Quit DSH Desktop. In Workbench, open the **Source & extension catalog** (源码与扩展目录), paste the path to `DeepSeek Harness.exe` into the Desktop ThreadMap installer, and select **Install from GitHub** (从 GitHub 安装). Workbench detects your Desktop version, downloads the same ZIP, and checks its SHA-256. When Workbench confirms installation, reopen Desktop and enable ThreadMap in the conversation's right sidebar. [Start Workbench](#quick-start)
 
 ![The Workbench installation form with a Desktop executable field, an optional DSH Home field, and the Install from GitHub button.](docs/screenshots/workbench-threadmap-install.png)
 
-Reopen Desktop, choose **Guide → ThreadMap** in the conversation's right sidebar, and enable it for that conversation. See the [Desktop guide](packages/dsh-threadmap/DESKTOP.md) for removal, isolated installation, and build instructions.
+For removal, isolated installation, and build instructions, see the [Desktop guide](packages/dsh-threadmap/DESKTOP.md).
 
 ## Why the plugin alone is insufficient
 
