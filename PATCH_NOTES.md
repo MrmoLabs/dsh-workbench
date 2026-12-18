@@ -13,6 +13,7 @@
 | `dsh-v0.3.0-rc.1` | `bb6cdc38265d7e445b9ae6e18ff025cc918a9b87` | `patches/dsh-0.3.0-rc.1-threadmap-hooks.patch` |
 | `dsh-v0.3.0-rc.2` | `3c8592f5417a5cb74e52832ac656260f3a3b58ee` | `patches/dsh-0.3.0-rc.1-threadmap-hooks.patch` |
 | `dsh-v0.3.0-rc.3` | `181d6850adc0aee018af2e4d66def7f42f23e3be` | `patches/dsh-0.3.0-rc.1-threadmap-hooks.patch` |
+| `dsh-v0.3.0-rc.4` | `22a53e17f6b4c38096bfa655da76c46f2f9887b3` | `patches/dsh-0.3.0-rc.1-threadmap-hooks.patch` |
 
 按表为目标 DSH 版本选择补丁。管理器内置基线的补丁固定 SHA-256，以页面中登记的摘要为准。
 
@@ -28,9 +29,9 @@ Desktop `0.2.2-rc.5` 的「引用并分支」复用原生文本选择和引用�
 
 Desktop `0.3.0-rc.1` 使用自身发行源码构建的两个客户端模块。目标会话的附件暂存失败时，原生输入框保留草稿和附件，重试同一份草稿会复用上一次创建的子会话。
 
-Desktop `0.3.0-rc.2` 和 `0.3.0-rc.3` 的 `ui-conversation` 与 `ui-workspace` 源码与 `0.3.0-rc.1` 相同。三个版本共用表中的源码补丁，客户端替换模块和安装包各自按目标版本构建。
+Desktop `0.3.0-rc.1` 至 `0.3.0-rc.4` 的 `ui-conversation` 与 `ui-workspace` 源码相同，四个版本共用表中的源码补丁，客户端替换模块和安装包各自按目标版本构建。
 
-Windows Desktop `0.3.0-rc.2` 和 `0.3.0-rc.3` 的 [独立 ZIP 构建和安装入口](packages/dsh-threadmap/DESKTOP.md) 会重建 ThreadMap 和两个替换模块，并在目标机器安装时绑定其本机 Host。
+Windows Desktop `0.3.0-rc.2` 至 `0.3.0-rc.4` 的 [独立 ZIP 构建和安装入口](packages/dsh-threadmap/DESKTOP.md) 会重建 ThreadMap 和两个替换模块，并在目标机器安装时绑定其本机 Host。
 
 ## 补丁提供的能力
 
@@ -56,6 +57,7 @@ git apply D:\Projects\dsh-threadmap\patches\dsh-0.1.6-alpha.2-threadmap-hooks.pa
 
 ## 当前验证结果
 
+- 2026-12-19 从独立 ZIP 离线安装到 Windows Desktop `0.3.0-rc.4` 的隔离 Profile。用本机模型夹具在原生窗口验证输入框自动分支、祖先历史、左栏只显示根会话、废纸篓和恢复，以及导出为普通会话后带原历史继续对话。33 项插件测试通过。日常 Profile 已升级，客户端文件与隔离验收版本的 SHA-256 一致。
 - 2026-12-17 从独立 ZIP 离线安装到 Windows Desktop `0.3.0-rc.3` 的隔离 Profile。在原生窗口验证追问分支、祖先历史、左栏根会话、废纸篓和恢复；使用同版本的独立 Host 和本机模型夹具验证历史引用与兄弟分支隔离、附件暂存失败重试、导出续聊。33 项插件测试通过。日常 Profile 已安装，客户端文件与隔离验收版本的 SHA-256 一致。
 - 2026-12-14 在 Windows PowerShell 5.1 中，从独立 ZIP 离线安装 ThreadMap 到由原生 Desktop `0.3.0-rc.2` 初始化的隔离 Profile。使用带空格的 Desktop 路径验证 Host 绑定，在原生窗口验证追问分支、祖先历史、左栏根会话、废纸篓和恢复。故意禁用替换模块后，安装器恢复了原插件链接和 Profile 文件，随后通过 Desktop CLI 卸载。33 项插件测试通过。
 - 2026-12-14 使用本机 Desktop `0.3.0-rc.2` 的独立 Profile 和本机模型夹具验证原生发送、左栏根会话投影、历史引用与兄弟分支隔离、附件暂存失败重试以及导出续聊。原生窗口验证短预览缓存和刷新、4,321 节点图谱的滚动缩放，以及请求取消。日常 Profile 已安装相同适配包，31 项插件测试通过。

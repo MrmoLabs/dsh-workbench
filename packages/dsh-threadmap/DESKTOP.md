@@ -73,9 +73,10 @@ Run the following command from the `dsh-workbench` checkout. Prepare the ThreadM
 | --- | --- |
 | `0.3.0-rc.2` | `3c8592f5417a5cb74e52832ac656260f3a3b58ee` |
 | `0.3.0-rc.3` | `181d6850adc0aee018af2e4d66def7f42f23e3be` |
+| `0.3.0-rc.4` | `22a53e17f6b4c38096bfa655da76c46f2f9887b3` |
 
 ```powershell
-npm.cmd run threadmap:desktop:build -- --desktop-exe 'D:\Program\DSHDesktop\DeepSeek Harness.exe' --dsh-source 'D:\src\deepseek-harness-0.3.0-rc.3'
+npm.cmd run threadmap:desktop:build -- --desktop-exe 'D:\Program\DSHDesktop\DeepSeek Harness.exe' --dsh-source 'D:\src\deepseek-harness-0.3.0-rc.4'
 ```
 
 默认输出到 `.runtime/threadmap-desktop-release/`。ZIP 文件名同时带 ThreadMap 和 DSH Desktop 版本，并附有 `.sha256` 校验文件。可用 `--output-dir` 指定输出目录。

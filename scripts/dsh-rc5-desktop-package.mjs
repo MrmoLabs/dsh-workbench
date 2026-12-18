@@ -4,7 +4,7 @@ import { copyFile, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const supportedReleases = new Set(['0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3'])
+const supportedReleases = new Set(['0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4'])
 const plugin = 'dsh-threadmap'
 const modules = ['ui-conversation', 'ui-workspace']
 const hostModules = ['@deepseek-ai/cordis', '@deepseek-ai/schemastery', '@deepseek-ai/dsh-typert-protocol',

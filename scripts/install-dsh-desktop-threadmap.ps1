@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $exe = Get-Item -LiteralPath $DesktopExe
 $release = $exe.VersionInfo.FileVersion
-if ($release -notin @('0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3')) {
+if ($release -notin @('0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4')) {
     throw "DSH Desktop $release has no matching ThreadMap adapter."
 }
 if (Get-Process -Name $exe.BaseName -ErrorAction SilentlyContinue | Where-Object Path -EQ $exe.FullName) {
