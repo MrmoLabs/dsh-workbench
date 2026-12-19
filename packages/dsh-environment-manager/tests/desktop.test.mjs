@@ -11,7 +11,7 @@ import { ManagerStore } from '../src/persistence/store.mjs'
 import { assertPortAvailable, EnvironmentManager } from '../src/services/environment-manager.mjs'
 
 const runtime = `
-import { writeFile } from 'node:fs/promises'
+import { rename, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 
@@ -20,7 +20,10 @@ const { DSH_HOME: home, TEMP: temp, DSH_DESKTOP_MAIN_INSPECT_PORT: main,
   DSH_DESKTOP_RENDERER_DEBUG_PORT: renderer, DSH_DESKTOP_HOST_INSPECT_PORT: host } = process.env
 const activePorts = target === 'desktop' ? [main, renderer, host] : ports
 await Promise.all(activePorts.map(port => new Promise(resolve => createServer().listen(Number(port), '127.0.0.1', resolve))))
-await writeFile(join(home, 'ready.json'), JSON.stringify({ home, temp, ports: activePorts.map(Number) }))
+const readyFile = join(home, 'ready.json')
+const temporary = readyFile + '.' + process.pid + '.tmp'
+await writeFile(temporary, JSON.stringify({ home, temp, ports: activePorts.map(Number) }), 'utf8')
+await rename(temporary, readyFile)
 if (target === 'web') console.log('dsh web: http://127.0.0.1:' + ports[0] + '/?token=fixture')
 `
 
@@ -57,16 +60,31 @@ async function consecutivePorts() {
 }
 
 async function waitForReady(file) {
+  let lastError
   for (let attempt = 0; attempt < 100; attempt++) {
     try {
       return JSON.parse(await readFile(file, 'utf8'))
     } catch (error) {
-      if (error.code !== 'ENOENT') throw error
+      if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error
+      lastError = error
       await setTimeout(50)
     }
   }
-  throw new Error(`Fixture did not start: ${file}`)
+  throw new Error(`Fixture did not start: ${file}`, { cause: lastError })
 }
+
+test('waitForReady retries an incomplete readiness file', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-ready-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const file = join(root, 'ready.json')
+  const ready = { home: root, ports: [17400] }
+  await writeFile(file, '{', 'utf8')
+  const [result] = await Promise.allSettled([
+    waitForReady(file),
+    setTimeout(100).then(() => writeFile(file, JSON.stringify(ready), 'utf8')),
+  ])
+  assert.deepEqual(result, { status: 'fulfilled', value: ready })
+})
 
 test('managed Desktop instances isolate same-version, cross-version and Web launches', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-desktop-'))
