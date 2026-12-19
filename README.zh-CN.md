@@ -17,22 +17,22 @@
 - 安装
 
   ```powershell
-  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-workbench/main/scripts/threadmap-desktop.ps1'))) Install
+  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-threadmap/main/scripts/threadmap-desktop.ps1'))) Install
   ```
 
 - 升级到与本机 Desktop 匹配的最新 ThreadMap
 
   ```powershell
-  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-workbench/main/scripts/threadmap-desktop.ps1'))) Upgrade
+  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-threadmap/main/scripts/threadmap-desktop.ps1'))) Upgrade
   ```
 
 - 卸载，保留会话数据
 
   ```powershell
-  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-workbench/main/scripts/threadmap-desktop.ps1'))) Uninstall
+  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-threadmap/main/scripts/threadmap-desktop.ps1'))) Uninstall
   ```
 
-安装完成后重新打开 Desktop，在会话右栏点「开始 → ThreadMap → 为当前对话启用」。再发一条消息，图谱就会出现子节点。公开 ZIP 支持 Windows x64 DSH Desktop **`0.3.0-rc.2` 和 `0.3.0-rc.3`**。 [安装包与校验文件](https://github.com/MrmoLabs/dsh-workbench/releases) · [手动 ZIP 安装、指定路径和本地包](packages/dsh-threadmap/DESKTOP.md)
+安装完成后重新打开 Desktop，在会话右栏点「开始 → ThreadMap → 为当前对话启用」。再发一条消息，图谱就会出现子节点。公开 ZIP 支持 Windows x64 DSH Desktop **`0.3.0-rc.2` 至 `0.3.0-rc.4`**。 [ThreadMap 独立项目](https://github.com/MrmoLabs/dsh-threadmap) · [手动 ZIP 安装、指定路径和本地包](packages/dsh-threadmap/DESKTOP.md)
 
 ### 已在使用 Workbench
 

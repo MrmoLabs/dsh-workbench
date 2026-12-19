@@ -90,7 +90,7 @@ function Compare-ThreadMapReleaseVersion($Left, $Right) {
     $Left.Number.CompareTo($Right.Number)
 }
 
-function Select-ThreadMapRelease($Releases, [string] $DesktopVersion) {
+function Select-ThreadMapRelease($Releases, [string] $DesktopVersion, [string] $Repository) {
     $best = $null
     foreach ($release in $Releases) {
         if ($release.draft -or $release.tag_name -notlike 'threadmap-v*') { continue }
@@ -100,8 +100,30 @@ function Select-ThreadMapRelease($Releases, [string] $DesktopVersion) {
         $name = "dsh-threadmap-$versionText-desktop-$DesktopVersion-windows.zip"
         $asset = $release.assets | Where-Object name -CEQ $name | Select-Object -First 1
         if (!$asset) { continue }
+        $url = "https://github.com/$Repository/releases/download/$($release.tag_name)/$name"
+        if ($asset.browser_download_url -cne $url) { continue }
         if (!$best -or (Compare-ThreadMapReleaseVersion $version $best.Version) -gt 0) {
-            $best = [pscustomobject]@{ Asset = $asset; Tag = $release.tag_name; Version = $version; VersionText = $versionText }
+            $best = [pscustomobject]@{
+                Asset = $asset; Tag = $release.tag_name; Version = $version; VersionText = $versionText; Repository = $Repository
+            }
+        }
+    }
+    $best
+}
+
+function Get-ThreadMapPublicRelease([string] $DesktopVersion) {
+    $headers = @{ Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
+    $best = $null
+    foreach ($repository in @('MrmoLabs/dsh-threadmap', 'MrmoLabs/dsh-workbench')) {
+        try {
+            $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$repository/releases?per_page=100" -Headers $headers -TimeoutSec 30
+        } catch {
+            if ([int]$_.Exception.Response.StatusCode -eq 404) { continue }
+            throw
+        }
+        $match = Select-ThreadMapRelease $releases $DesktopVersion $repository
+        if ($match -and (!$best -or (Compare-ThreadMapReleaseVersion $match.Version $best.Version) -gt 0)) {
+            $best = $match
         }
     }
     $best
@@ -215,9 +237,7 @@ function Invoke-ThreadMapDesktopSetup([string] $Operation, [string] $ExePath, [s
             if (!$checksum.Success) { throw 'Invalid SHA-256 file for the local ZIP.' }
             $digest = $checksum.Groups[1].Value
         } else {
-            $headers = @{ Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
-            $releases = Invoke-RestMethod -Uri 'https://api.github.com/repos/MrmoLabs/dsh-workbench/releases?per_page=100' -Headers $headers -TimeoutSec 30
-            $release = Select-ThreadMapRelease $releases $desktop.Version
+            $release = Get-ThreadMapPublicRelease $desktop.Version
             if (!$release) { throw "No public ThreadMap ZIP for DSH Desktop $($desktop.Version). Pass -Package with a matching locally built ZIP and its SHA-256 file." }
             if ($current) {
                 $comparison = Compare-ThreadMapReleaseVersion $current $release.Version
@@ -228,7 +248,7 @@ function Invoke-ThreadMapDesktopSetup([string] $Operation, [string] $ExePath, [s
                 }
             }
             $asset = $release.Asset
-            $expectedUrl = "https://github.com/MrmoLabs/dsh-workbench/releases/download/$($release.Tag)/$($asset.name)"
+            $expectedUrl = "https://github.com/$($release.Repository)/releases/download/$($release.Tag)/$($asset.name)"
             if ($asset.browser_download_url -cne $expectedUrl -or $asset.digest -notmatch '^sha256:([\da-fA-F]{64})$') {
                 throw 'GitHub did not report a verified SHA-256 for the expected ThreadMap release asset.'
             }

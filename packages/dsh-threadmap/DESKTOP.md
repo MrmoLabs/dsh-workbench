@@ -20,6 +20,7 @@ For a locally built ZIP matching your Desktop version, keep the ZIP and its `.zi
 
 | DSH Desktop | ThreadMap | ZIP | SHA-256 |
 | --- | --- | --- | --- |
+| `0.3.0-rc.4` | `0.1.0-alpha.3` | [下载 / Download](https://github.com/MrmoLabs/dsh-threadmap/releases/download/threadmap-v0.1.0-alpha.3/dsh-threadmap-0.1.0-alpha.3-desktop-0.3.0-rc.4-windows.zip) | [校验 / Checksum](https://github.com/MrmoLabs/dsh-threadmap/releases/download/threadmap-v0.1.0-alpha.3/dsh-threadmap-0.1.0-alpha.3-desktop-0.3.0-rc.4-windows.zip.sha256) |
 | `0.3.0-rc.3` | `0.1.0-alpha.2` | [下载 / Download](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.2/dsh-threadmap-0.1.0-alpha.2-desktop-0.3.0-rc.3-windows.zip) | [校验 / Checksum](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.2/dsh-threadmap-0.1.0-alpha.2-desktop-0.3.0-rc.3-windows.zip.sha256) |
 | `0.3.0-rc.2` | `0.1.0-alpha.1` | [下载 / Download](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip) | [校验 / Checksum](https://github.com/MrmoLabs/dsh-workbench/releases/download/threadmap-v0.1.0-alpha.1/dsh-threadmap-0.1.0-alpha.1-desktop-0.3.0-rc.2-windows.zip.sha256) |
 

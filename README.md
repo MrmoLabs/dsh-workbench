@@ -15,22 +15,22 @@ Paste one command into Windows PowerShell to install, upgrade, or uninstall. The
 - Install
 
   ```powershell
-  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-workbench/main/scripts/threadmap-desktop.ps1'))) Install
+  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-threadmap/main/scripts/threadmap-desktop.ps1'))) Install
   ```
 
 - Upgrade to the latest ThreadMap release for the installed Desktop version
 
   ```powershell
-  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-workbench/main/scripts/threadmap-desktop.ps1'))) Upgrade
+  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-threadmap/main/scripts/threadmap-desktop.ps1'))) Upgrade
   ```
 
 - Uninstall and keep the conversation data
 
   ```powershell
-  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-workbench/main/scripts/threadmap-desktop.ps1'))) Uninstall
+  & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/MrmoLabs/dsh-threadmap/main/scripts/threadmap-desktop.ps1'))) Uninstall
   ```
 
-Reopen Desktop and choose **Guide → ThreadMap → Enable for this conversation** in the right sidebar. Send a message to see a child node appear. Public ZIPs support **DSH Desktop `0.3.0-rc.2` and `0.3.0-rc.3` on Windows x64**. [ZIPs and checksums](https://github.com/MrmoLabs/dsh-workbench/releases) · [Manual ZIP installation, paths, and local packages](packages/dsh-threadmap/DESKTOP.md)
+Reopen Desktop and choose **Guide → ThreadMap → Enable for this conversation** in the right sidebar. Send a message to see a child node appear. Public ZIPs support **DSH Desktop `0.3.0-rc.2` through `0.3.0-rc.4` on Windows x64**. [ThreadMap project](https://github.com/MrmoLabs/dsh-threadmap) · [Manual ZIP installation, paths, and local packages](packages/dsh-threadmap/DESKTOP.md)
 
 ### Install through Workbench
 
